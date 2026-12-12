@@ -115,6 +115,22 @@ docker compose -f docs/compatibility/cross-implementation-compose.yml down -v
 
 ## What To Compare
 
+The Go integration suite replays a sanitized OPTIONS, DESCRIBE, SETUP, PLAY,
+and TEARDOWN sequence against `satip-lab`. To replay against an independent
+server, set an explicit RTSP tune URL for a service that server can tune.
+
+```bash
+SATIP_LAB_TEST_RTSP_URL='rtsp://127.0.0.1:2554/?src=1&freq=11494&pol=h&msys=dvbs2&sr=22000&pids=0,17,5100,5101,5102' \
+  go test -count=1 ./internal/simulator -run '^TestSanitizedRTSPTranscript$'
+```
+
+Set `SATIP_LAB_TEST_RTSP_TRANSCRIPT` to a JSON array to substitute the method
+sequence, expected status codes, and required response headers from a sanitized
+capture. Each entry has `method`, `status`, and optional `headers`, for example
+`{"method":"SETUP","status":200,"headers":["Session","Transport"]}`. The
+test assigns fresh CSeq values, session IDs, and client ports on each run.
+Use captured hardware traces only with permission and document their provenance.
+
 Compare only behaviors that the selected servers can all exercise:
 
 | Gate | Compare |

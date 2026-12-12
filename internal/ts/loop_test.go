@@ -73,6 +73,36 @@ func TestTimestampLoopUsesPCRAsTheCommonLoopClock(t *testing.T) {
 	}
 }
 
+func TestTimestampCycleDurationUsesRegularVideoCadence(t *testing.T) {
+	const step = 3600
+	for _, tc := range []struct {
+		name  string
+		order []int64
+		pcrTail int64
+		want  int64
+	}{
+		{"presentation order", []int64{0, step, 2 * step, 3 * step}, 0, 4 * step},
+		{"decode order", []int64{0, 3 * step, step, 2 * step}, 0, 4 * step},
+		{"variable cadence falls back to PCR", []int64{0, step, 2 * step, 3*step - 1}, 1, 4*step + 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Start close enough to the 33-bit wrap that the clip crosses it.
+			start := timestampMask - 2*step
+			var payload []byte
+			for i, pts := range tc.order {
+				packet := timestampTestPacket(0x100, (start+int64(i)*step)&timestampMask, (start+pts)&timestampMask, (start+int64(i)*step)&timestampMask)
+				if i == len(tc.order)-1 {
+					writePCRBase(packet[6:12], (start+int64(i)*step+tc.pcrTail)&timestampMask)
+				}
+				payload = append(payload, packet...)
+			}
+			if got := timestampCycleDuration(payload); got != tc.want {
+				t.Fatalf("loop duration = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestTimestampLoopKeepsContinuityCountersMonotonicAcrossWrap(t *testing.T) {
 	payload := append(
 		continuityTestPacket(0x100, 14),

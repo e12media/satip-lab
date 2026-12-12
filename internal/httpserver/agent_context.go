@@ -242,6 +242,7 @@ func recommendedAgentChecks() []string {
 		"Call POST /api/reset between independent integration tests.",
 		"Use POST /api/scenario to exercise failure handling, then restore normal.",
 		"Assert M3U, XMLTV, EIT p/f, RTSP setup, PLAY, and RTP behavior separately.",
+		"For constant-cadence file playback, check frame spacing and A/V alignment across several loop boundaries over UDP and interleaved TCP.",
 		"Build and smoke-test the container before PRs that change runtime behavior, Docker, CI, media generation, or advertised lab contracts.",
 		"Open a PR with verification evidence and client-facing compatibility notes.",
 		"Request or spawn a PR review pass before merge and address confirmed review issues.",

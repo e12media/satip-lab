@@ -11,10 +11,9 @@ import (
 )
 
 type Server struct {
-	cfg       config.Config
-	conn      *net.UDPConn
-	stopCh    chan struct{}
-	multicast *net.UDPAddr
+	cfg    config.Config
+	conn   *net.UDPConn
+	stopCh chan struct{}
 }
 
 func New(cfg config.Config) *Server {
@@ -30,20 +29,16 @@ func (s *Server) Start() error {
 	if err != nil {
 		return err
 	}
-	s.conn = conn
-
-	mcast, err := net.ResolveUDPAddr("udp4", "239.255.255.250:1900")
-	if err != nil {
-		return err
-	}
-	s.multicast = mcast
+	mcast := &net.UDPAddr{IP: net.IPv4(239, 255, 255, 250), Port: 1900}
 	if err := ipv4.NewPacketConn(conn).JoinGroup(nil, mcast); err != nil {
+		_ = conn.Close()
 		return err
 	}
 
-	s.stopCh = make(chan struct{})
-	go s.readLoop()
-	go s.notifyLoop()
+	stop := make(chan struct{})
+	s.conn, s.stopCh = conn, stop
+	go s.readLoop(conn)
+	go s.notifyLoop(conn, mcast, stop)
 	return nil
 }
 
@@ -58,41 +53,29 @@ func (s *Server) Stop() {
 	}
 }
 
-func (s *Server) readLoop() {
+func (s *Server) readLoop(conn *net.UDPConn) {
 	buf := make([]byte, 4096)
 	for {
-		if s.stopCh == nil {
+		n, remote, err := conn.ReadFromUDP(buf)
+		if err != nil {
 			return
 		}
-		_ = s.conn.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
-		n, remote, err := s.conn.ReadFromUDP(buf)
-		if err != nil {
-			select {
-			case <-s.stopCh:
-				return
-			default:
-				if ne, ok := err.(net.Error); ok && ne.Timeout() {
-					continue
-				}
-				return
-			}
-		}
 		if isSatIPSearch(string(buf[:n])) {
-			_, _ = s.conn.WriteToUDP([]byte(s.searchResponse()), remote)
+			_, _ = conn.WriteToUDP([]byte(s.searchResponse()), remote)
 		}
 	}
 }
 
-func (s *Server) notifyLoop() {
+func (s *Server) notifyLoop(conn *net.UDPConn, multicast *net.UDPAddr, stop <-chan struct{}) {
 	ticker := time.NewTicker(30 * time.Second)
 	defer ticker.Stop()
 	for {
 		select {
-		case <-s.stopCh:
+		case <-stop:
 			return
 		case <-ticker.C:
 			msg := []byte(s.notifyMessage())
-			_, _ = s.conn.WriteToUDP(msg, s.multicast)
+			_, _ = conn.WriteToUDP(msg, multicast)
 		}
 	}
 }
