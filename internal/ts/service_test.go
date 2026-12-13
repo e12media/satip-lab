@@ -376,3 +376,17 @@ func sectionsByPID(payload []byte, pid uint16) [][]byte {
 	}
 	return out
 }
+
+func TestEITEventDatesUseUTCMidnight(t *testing.T) {
+	// 00:45 CET is still December 12 in UTC. The next event is on December 13.
+	now := time.Date(2026, 12, 13, 0, 45, 0, 0, time.FixedZone("CET", 3600))
+	sections := ts.EITPresentFollowingSections(ts.ServiceProfile{ID: "zdf-hd"}, ts.EITOptions{Now: now})
+	for i, want := range [][]byte{
+		{0xef, 0xca, 0x23, 0x45, 0x00},
+		{0xef, 0xcb, 0x00, 0x15, 0x00},
+	} {
+		if got := sections[i][16:21]; !bytes.Equal(got, want) {
+			t.Errorf("section %d start MJD/BCD = % x, want % x", i, got, want)
+		}
+	}
+}

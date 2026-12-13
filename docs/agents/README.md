@@ -99,7 +99,7 @@ After basic HTTP checks, run the client project's own RTSP/RTP integration tests
 Clients that support TCP fallback can request `RTP/AVP/TCP;unicast;interleaved=0-1`
 in SETUP and assert `$`-framed RTP payload type 33 on the RTSP TCP connection
 and RTCP APP `SES1` status on the paired RTCP interleaved channel.
-For guide clients that parse in-stream DVB data, include tests for synthetic EIT present/following on PID `0x0012`, SDT actual on PID `0x0011`, and NIT actual on PID `0x0010` when using generated TS.
+For guide clients that parse in-stream DVB data, include tests for synthetic EIT present/following on PID `0x0012`, SDT actual on PID `0x0011`, and NIT actual on PID `0x0010` when using generated TS. Decode each EIT start as a two-byte Modified Julian Date followed by three BCD time bytes in UTC. Compare both events with the XMLTV schedule at the fixed lab clock, including across UTC midnight.
 
 When `features.multi_server_topology` is true, use `urls.topology` to fetch
 deterministic multi-device fixtures. In CI, prefer explicit endpoints from
