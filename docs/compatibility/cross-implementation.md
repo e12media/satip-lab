@@ -14,6 +14,9 @@ gate. Keep failures triaged as evidence:
   compatibility gap or candidate profile behavior. Promote non-spec behavior
   only with `captured-trace` or `owned-hardware` evidence.
 
+For decodable media instead of an RTSP-only smoke, use the
+[hardware-free SatPI and minisatip reference stack](hardware2-reference.md).
+
 ## Reference Implementations
 
 | Server | Use in this recipe | Notes |
