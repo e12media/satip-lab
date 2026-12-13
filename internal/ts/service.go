@@ -343,12 +343,9 @@ func densityForSyntheticService(serviceID string) time.Duration {
 }
 
 func modifiedJulianDate(t time.Time) int {
-	year, month, day := t.Date()
-	if month <= 2 {
-		year--
-		month += 12
-	}
-	return int(365.25*float64(year)) + int(30.6001*float64(month+1)) + day - 14956
+	// DVB event dates count whole UTC days since the MJD epoch.
+	epoch := time.Date(1858, 11, 17, 0, 0, 0, 0, time.UTC)
+	return int(t.Sub(epoch) / (24 * time.Hour))
 }
 
 func bcdByte(v int) byte {
