@@ -10,7 +10,7 @@ import (
 )
 
 const SatIPSearchTarget = "urn:ses-com:device:SatIPServer:1"
-const SchemaVersion = "2.4"
+const SchemaVersion = "2.5"
 
 type Scenario int
 
@@ -21,6 +21,9 @@ const (
 
 type Config struct {
 	MediaEIT            bool
+	MuxMediaDir         string
+	TSMuxRate           int
+	EITEventSeconds     int
 	ReceiverMode        string
 	Transport           string
 	ControlPort         int
@@ -74,6 +77,9 @@ func Schema() SchemaDocument {
 			{Name: "SATIP_LAB_TS_PATH", Default: "", Type: "string", Description: "Optional MPEG-TS file to loop for all services; empty uses generated TS."},
 			{Name: "SATIP_LAB_MEDIA_DIR", Default: "", Type: "string", Description: "Optional directory of per-service MPEG-TS loops named <service-id>.ts; missing files fall back to generated TS."},
 			{Name: "SATIP_LAB_MEDIA_EIT", Default: "false", Type: "boolean", Description: "Insert generated EIT into compatible per-service file loops."},
+			{Name: "SATIP_LAB_MUX_MEDIA_DIR", Default: "", Type: "string", Description: "Directory of shared MPEG-TS loops named <mux-id>.ts. Matching muxes take precedence over per-service media."},
+			{Name: "SATIP_LAB_TS_MUXRATE", Default: "0", Type: "integer", Description: "Opt-in MPEG-TS output rate in bits per second (1000000 to 20000000). Zero preserves lab pacing."},
+			{Name: "SATIP_LAB_EIT_EVENT_SECONDS", Default: "0", Type: "integer", Description: "Opt-in live EIT p/f slot length in seconds (1 to 3600). A fixed EPG clock provides the schedule origin."},
 			{Name: "SATIP_LAB_RECEIVER_MODE", Default: "lab", Type: "string", Enum: []string{"lab", "strict", "bare"}, Description: "strict serves advertised paths only and filters media PIDs. bare also omits M3U."},
 			{Name: "SATIP_LAB_TRANSPORT", Default: "both", Type: "string", Enum: []string{"both", "udp", "tcp"}, Description: "Allowed RTP transports. Unsupported SETUP returns 461."},
 			{Name: "SATIP_LAB_CONTROL_PORT", Default: "0", Type: "integer", Description: "Optional loopback HTTP port for the lab API in strict and bare modes."},
@@ -90,6 +96,9 @@ func Schema() SchemaDocument {
 func FromEnvironment() Config {
 	return Config{
 		MediaEIT:            envOr("SATIP_LAB_MEDIA_EIT", "false") == "true",
+		MuxMediaDir:         envOr("SATIP_LAB_MUX_MEDIA_DIR", ""),
+		TSMuxRate:           envInt("SATIP_LAB_TS_MUXRATE", 0),
+		EITEventSeconds:     envInt("SATIP_LAB_EIT_EVENT_SECONDS", 0),
 		ReceiverMode:        envOr("SATIP_LAB_RECEIVER_MODE", "lab"),
 		Transport:           envOr("SATIP_LAB_TRANSPORT", "both"),
 		ControlPort:         envInt("SATIP_LAB_CONTROL_PORT", 0),
@@ -129,6 +138,12 @@ func (c Config) ValidateReceiver() error {
 	}
 	if c.ControlPort < 0 || c.ControlPort > 65535 || c.ControlPort != 0 && (!c.Strict() || c.ControlPort == c.HTTPPort || c.ControlPort == c.RTSPPort) {
 		return fmt.Errorf("use a distinct control port in strict or bare mode")
+	}
+	if c.TSMuxRate != 0 && (c.TSMuxRate < 1_000_000 || c.TSMuxRate > 20_000_000) {
+		return fmt.Errorf("ts muxrate must be zero or 1000000 to 20000000 bits/s")
+	}
+	if c.EITEventSeconds < 0 || c.EITEventSeconds > 3600 {
+		return fmt.Errorf("EIT event seconds must be zero or 1 to 3600")
 	}
 	return nil
 }

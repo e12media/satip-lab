@@ -97,7 +97,7 @@ func (c Catalog) MatchService(rawQuery string) (Service, Mux, error) {
 	return c.matchService(rawQuery, false)
 }
 
-func (c Catalog) matchService(rawQuery string, allowPMT bool) (Service, Mux, error) {
+func (c Catalog) matchService(rawQuery string, receiverMode bool) (Service, Mux, error) {
 	values, err := url.ParseQuery(rawQuery)
 	if err != nil {
 		return Service{}, Mux{}, ErrInvalidTune
@@ -108,6 +108,13 @@ func (c Catalog) matchService(rawQuery string, allowPMT bool) (Service, Mux, err
 	}
 	pol := strings.ToLower(values.Get("pol"))
 	msys := strings.ToLower(values.Get("msys"))
+	var sid int
+	if receiverMode && values.Has("sid") {
+		sid, err = strconv.Atoi(values.Get("sid"))
+		if err != nil || sid < 1 || sid > 65535 || len(values["sid"]) != 1 {
+			return Service{}, Mux{}, ErrInvalidTune
+		}
+	}
 
 	for _, mux := range c.Muxes {
 		if mux.Src == src &&
@@ -119,7 +126,13 @@ func (c Catalog) matchService(rawQuery string, allowPMT bool) (Service, Mux, err
 				if svc.MuxID != mux.ID {
 					continue
 				}
-				if serviceMatchesPIDs(svc, values.Get("pids")) || (allowPMT && containsPMT(svc, values.Get("pids"))) {
+				if sid != 0 {
+					if svc.ServiceID == sid {
+						return svc, mux, nil
+					}
+					continue
+				}
+				if serviceMatchesPIDs(svc, values.Get("pids")) || (receiverMode && containsPMT(svc, values.Get("pids"))) {
 					return svc, mux, nil
 				}
 			}

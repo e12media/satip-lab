@@ -3,18 +3,29 @@ package rtsp
 import (
 	"encoding/binary"
 	"net"
+	"time"
 )
 
 const payloadTypeMP2T = 33
 
 type RTPSender struct {
-	sequence  uint16
-	timestamp uint32
-	ssrc      uint32
+	sequence      uint16
+	timestamp     uint32
+	ssrc          uint32
+	interval      time.Duration
+	timestampStep uint32
+	rewrite       func([]byte, time.Time) []byte
 }
 
 func NewRTPSender() *RTPSender {
-	return &RTPSender{ssrc: 0x73617470}
+	return &RTPSender{ssrc: 0x73617470, interval: 10 * time.Millisecond, timestampStep: 90000 / 25}
+}
+
+func (r *RTPSender) prepare(chunk []byte, now time.Time) []byte {
+	if r.rewrite != nil {
+		return r.rewrite(chunk, now)
+	}
+	return chunk
 }
 
 func (r *RTPSender) Send(conn *net.UDPConn, dest *net.UDPAddr, mpegTsChunk []byte) error {
@@ -40,5 +51,5 @@ func (r *RTPSender) Packet(mpegTsChunk []byte) []byte {
 
 func (r *RTPSender) Skip() {
 	r.sequence++
-	r.timestamp = (r.timestamp + 90000/25) & 0xFFFFFFFF
+	r.timestamp += r.timestampStep
 }

@@ -121,10 +121,10 @@ func TestProfileCanChangeDeviceDescriptionURL(t *testing.T) {
 func TestSchemaListsStableEnvironmentContract(t *testing.T) {
 	schema := config.Schema()
 
-	if schema.Version != "2.4" {
+	if schema.Version != "2.5" {
 		t.Fatalf("schema version: got %q", schema.Version)
 	}
-	if len(schema.Variables) != 22 {
+	if len(schema.Variables) != 25 {
 		t.Fatalf("schema variables: got %d", len(schema.Variables))
 	}
 	if schema.Variables[0].Name != "SATIP_LAB_BIND" || schema.Variables[0].Default != "0.0.0.0" {

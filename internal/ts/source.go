@@ -25,6 +25,25 @@ type Source struct {
 	SampleAssetDir string
 }
 
+// LoadMuxPayload loads an opt-in shared multiplex by catalog mux ID.
+func (s *Source) LoadMuxPayload(dir, muxID string) ([]byte, error) {
+	if dir == "" {
+		return nil, nil
+	}
+	path := filepath.Join(dir, filepath.Base(muxID)+".ts")
+	data, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if len(data) == 0 || len(data)%transportPacketSize != 0 || data[0] != 0x47 {
+		return nil, fmt.Errorf("invalid MPEG-TS mux fixture %q", path)
+	}
+	return data, nil
+}
+
 func (s *Source) LoadPayload() ([]byte, error) {
 	data, err := os.ReadFile(s.Path)
 	if err == nil && len(data) > 0 {

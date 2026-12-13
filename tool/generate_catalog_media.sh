@@ -10,6 +10,12 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 catalog="${root}/fixtures/astra-19.2e-dach.yaml"
 out="$1"
 subtitle_input="$2"
+seconds="${SATIP_LAB_FIXTURE_SECONDS:-12}"
+muxrate="${SATIP_LAB_FIXTURE_MUXRATE:-1052800}"
+if [[ ! "$seconds" =~ ^[1-9][0-9]*$ || ! "$muxrate" =~ ^[1-9][0-9]*$ ]]; then
+  echo "Fixture duration and muxrate must be positive integers" >&2
+  exit 2
+fi
 if [[ "$subtitle_input" != --broadcast && "$(ffprobe -v error -select_streams s:0 -show_entries stream=codec_name \
   -of default=noprint_wrappers=1:nokey=1 "$subtitle_input")" != dvb_subtitle* ]]; then
   echo "DVB_SUBTITLE_INPUT must contain a DVB subtitle stream" >&2
@@ -40,6 +46,10 @@ for profile in "${profiles[@]}"; do
   # Reserve room for two audio tracks and TS overhead at the lab's fixed rate.
   video_opts=(-c:v libx264 -preset veryfast -tune zerolatency -pix_fmt yuv420p -g 25
               -b:v 575k -maxrate 695k -bufsize 270k)
+  if (( muxrate >= 5000000 )); then
+    size=1920x1080
+    video_opts+=(-b:v 1900k -maxrate 2300k -bufsize 1800k)
+  fi
   inputs=()
   extra_maps=()
   case "$profile" in
@@ -78,7 +88,7 @@ for profile in "${profiles[@]}"; do
     -f lavfi -i "${pattern}=size=${size}:rate=${rate}" \
     -f lavfi -i 'sine=frequency=440:sample_rate=48000' \
     "${inputs[@]+"${inputs[@]}"}" -map 0:v -map 1:a "${extra_maps[@]+"${extra_maps[@]}"}" \
-    "${video_opts[@]}" "${audio_opts[@]}" -ac 2 -t 12 -f mpegts "$tmp/$profile.ts"
+    "${video_opts[@]}" "${audio_opts[@]}" -ac 2 -t "$seconds" -f mpegts "$tmp/$profile.ts"
 done
 
 while read -r id pmt video audio number; do
@@ -115,8 +125,8 @@ while read -r id pmt video audio number; do
   fi
   # The RTP sender transmits 1,316 bytes every 10 ms (1,052,800 bits/s).
   ffmpeg -nostdin -hide_banner -loglevel error -y -i "$source" "${inputs[@]+"${inputs[@]}"}" \
-    "${maps[@]}" -c copy -t 12 -streamid "0:$video" -streamid "1:$audio" "${extra[@]+"${extra[@]}"}" \
+    "${maps[@]}" -c copy -t "$seconds" -streamid "0:$video" -streamid "1:$audio" "${extra[@]+"${extra[@]}"}" \
     -mpegts_service_id "$((1000 + number))" -mpegts_pmt_start_pid "$pmt" \
     -metadata "service_name=$id" -metadata service_provider=satip-lab \
-    "${si_opts[@]+"${si_opts[@]}"}" -muxrate 1052800 -f mpegts "$out/$id.ts"
+    "${si_opts[@]+"${si_opts[@]}"}" -muxrate "$muxrate" -f mpegts "$out/$id.ts"
 done < "$tmp/services"

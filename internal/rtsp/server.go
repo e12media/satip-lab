@@ -41,6 +41,7 @@ type Server struct {
 	nextID    int
 	stopCh    chan struct{}
 	stopOnce  sync.Once
+	startedAt time.Time
 }
 
 func NewServer(cfg config.Config, streamSource *ts.Source, labManager *lab.Manager) *Server {
@@ -49,6 +50,7 @@ func NewServer(cfg config.Config, streamSource *ts.Source, labManager *lab.Manag
 	}
 	return &Server{
 		cfg:           cfg,
+		startedAt:     time.Now(),
 		vendorProfile: cfg.CompatibilityProfile(),
 		streamSource:  streamSource,
 		lab:           labManager,
@@ -379,7 +381,15 @@ func (s *Server) handlePlayWithState(req request, cseq string, state *connection
 		return buildResponse(cseq, "500 Internal Server Error", nil)
 	}
 	start := func() {
-		sess.startStreaming(payloadProvider, NewRTPSender(), func() streamBehavior {
+		sender := NewRTPSender()
+		if s.cfg.TSMuxRate > 0 {
+			sender.interval = time.Duration(int64(time.Second) * 1316 * 8 / int64(s.cfg.TSMuxRate))
+			sender.timestampStep = uint32((int64(sender.interval)*90000 + int64(time.Second)/2) / int64(time.Second))
+		}
+		if s.cfg.EITEventSeconds > 0 {
+			sender.rewrite = s.liveEITForMux(setup.Mux)
+		}
+		sess.startStreaming(payloadProvider, sender, func() streamBehavior {
 			return s.streamBehavior(setup.Service, setup.Mux)
 		}, s.rtcpPacketProvider(sessionID))
 	}
@@ -625,7 +635,21 @@ func (s *Server) playPayloadForScenario(profile ts.ServiceProfile, service lab.S
 	if scenario.Name == lab.ScenarioEPGGap && scenario.AppliesTo(service, mux) {
 		eit.Suppress = true
 	}
-	payload, err := s.streamSource.LoadServicePayloadWithOptions(profile, eit)
+	var payload []byte
+	if s.cfg.TransportStreamPath == "" {
+		payload, err = s.streamSource.LoadMuxPayload(s.cfg.MuxMediaDir, mux.ID)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if payload != nil {
+		if s.cfg.MediaEIT && !eit.Suppress {
+			profiles := s.muxServiceProfiles(mux)
+			ts.InsertMuxEIT(payload, profiles, eit)
+		}
+	} else {
+		payload, err = s.streamSource.LoadServicePayloadWithOptions(profile, eit)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -827,7 +851,7 @@ func (s *session) startUDPStreamingLocked(payloadProvider streamPayloadProvider,
 		var lastBehavior streamBehavior
 		var behaviorStartedAt time.Time
 		var nextRTCP time.Time
-		ticker := time.NewTicker(10 * time.Millisecond)
+		ticker := time.NewTicker(sender.interval)
 		defer ticker.Stop()
 		for {
 			select {
@@ -853,7 +877,7 @@ func (s *session) startUDPStreamingLocked(payloadProvider streamPayloadProvider,
 					continue
 				}
 				payload := payloadProvider()
-				chunk := s.pids.Load().filter(loop.Next(payload.key, payload.data, payload.preserveContinuityErrors))
+				chunk := sender.prepare(s.pids.Load().filter(loop.Next(payload.key, payload.data, payload.preserveContinuityErrors)), now)
 				if len(chunk) > 0 {
 					packetNumber++
 					behaviorPacketNumber++
@@ -898,7 +922,7 @@ func (s *session) startInterleavedStreamingLocked(payloadProvider streamPayloadP
 		var lastBehavior streamBehavior
 		var behaviorStartedAt time.Time
 		var nextRTCP time.Time
-		ticker := time.NewTicker(10 * time.Millisecond)
+		ticker := time.NewTicker(sender.interval)
 		defer ticker.Stop()
 		for {
 			select {
@@ -930,7 +954,7 @@ func (s *session) startInterleavedStreamingLocked(payloadProvider streamPayloadP
 					continue
 				}
 				payload := payloadProvider()
-				chunk := s.pids.Load().filter(loop.Next(payload.key, payload.data, payload.preserveContinuityErrors))
+				chunk := sender.prepare(s.pids.Load().filter(loop.Next(payload.key, payload.data, payload.preserveContinuityErrors)), now)
 				if len(chunk) > 0 {
 					packetNumber++
 					behaviorPacketNumber++
