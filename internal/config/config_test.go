@@ -121,10 +121,10 @@ func TestProfileCanChangeDeviceDescriptionURL(t *testing.T) {
 func TestSchemaListsStableEnvironmentContract(t *testing.T) {
 	schema := config.Schema()
 
-	if schema.Version != "2.3" {
+	if schema.Version != "2.4" {
 		t.Fatalf("schema version: got %q", schema.Version)
 	}
-	if len(schema.Variables) != 18 {
+	if len(schema.Variables) != 22 {
 		t.Fatalf("schema variables: got %d", len(schema.Variables))
 	}
 	if schema.Variables[0].Name != "SATIP_LAB_BIND" || schema.Variables[0].Default != "0.0.0.0" {
@@ -226,4 +226,23 @@ func sameStrings(got, want []string) bool {
 		}
 	}
 	return true
+}
+
+func TestReceiverSettings(t *testing.T) {
+	t.Setenv("SATIP_LAB_RECEIVER_MODE", "bare")
+	t.Setenv("SATIP_LAB_TRANSPORT", "udp")
+	t.Setenv("SATIP_LAB_CONTROL_PORT", "38876")
+	t.Setenv("SATIP_LAB_MEDIA_EIT", "true")
+	cfg := config.FromEnvironment()
+	if err := cfg.ValidateReceiver(); err != nil || !cfg.Strict() || cfg.Transport != "udp" || cfg.ControlPort != 38876 || !cfg.MediaEIT || cfg.M3UURL() != "" {
+		t.Fatalf("receiver config: %+v, %v", cfg, err)
+	}
+	for _, bad := range []config.Config{
+		{ReceiverMode: "unknown"}, {Transport: "multicast"}, {ControlPort: 1234}, {ReceiverMode: "strict", ControlPort: -1},
+		{ReceiverMode: "bare", ControlPort: 8875, HTTPPort: 8875}, {ReceiverMode: "strict", ControlPort: 554, RTSPPort: 554},
+	} {
+		if bad.ValidateReceiver() == nil {
+			t.Errorf("accepted %+v", bad)
+		}
+	}
 }

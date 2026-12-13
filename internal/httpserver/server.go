@@ -20,6 +20,7 @@ import (
 type Server struct {
 	cfg       config.Config
 	server    *http.Server
+	control   *http.Server
 	ln        net.Listener
 	lab       *lab.Manager
 	reset     func()
@@ -189,6 +190,16 @@ func (s *Server) Start() error {
 	if err != nil {
 		return err
 	}
+	if s.cfg.Strict() && s.cfg.ControlPort != 0 {
+		addr := fmt.Sprintf("127.0.0.1:%d", s.cfg.ControlPort)
+		api, err := net.Listen("tcp", addr)
+		if err != nil {
+			ln.Close()
+			return err
+		}
+		s.control = &http.Server{Addr: addr, Handler: s.labHandler(), ReadHeaderTimeout: 5 * time.Second}
+		go func() { _ = s.control.Serve(api) }()
+	}
 	s.ln = ln
 	go func() {
 		if err := s.server.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -199,6 +210,19 @@ func (s *Server) Start() error {
 }
 
 func (s *Server) Handler() http.Handler {
+	if !s.cfg.Strict() {
+		return s.labHandler()
+	}
+	mux := http.NewServeMux()
+	device := s.cfg.CompatibilityProfile().Device
+	mux.HandleFunc(device.DescriptionPath, s.handleDesc)
+	if s.cfg.ReceiverMode != "bare" && device.XSatipM3U != "" {
+		mux.HandleFunc(device.XSatipM3U, s.handleM3U)
+	}
+	return mux
+}
+
+func (s *Server) labHandler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", s.handleStatus)
 	mux.HandleFunc("/index.html", s.handleStatus)
@@ -233,7 +257,11 @@ func (s *Server) Stop(ctx context.Context) error {
 	if s.server == nil {
 		return nil
 	}
-	return s.server.Shutdown(ctx)
+	err := s.server.Shutdown(ctx)
+	if s.control != nil {
+		err = errors.Join(err, s.control.Shutdown(ctx))
+	}
+	return err
 }
 
 func (s *Server) handleStatus(w http.ResponseWriter, _ *http.Request) {
@@ -288,7 +316,11 @@ func (s *Server) handleStatus(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Server) handleDesc(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "application/xml")
-	_, _ = w.Write([]byte(channels.BuildDeviceDescriptionXML(s.cfg.PresentationURL(), s.cfg.TunerCount, s.cfg.CompatibilityProfile())))
+	profile := s.cfg.CompatibilityProfile()
+	if s.cfg.ReceiverMode == "bare" {
+		profile.Device.XSatipM3U = ""
+	}
+	_, _ = w.Write([]byte(channels.BuildDeviceDescriptionXML(s.cfg.PresentationURL(), s.cfg.TunerCount, profile)))
 }
 
 func (s *Server) handleM3U(w http.ResponseWriter, _ *http.Request) {

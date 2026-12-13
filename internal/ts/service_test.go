@@ -185,7 +185,7 @@ func TestSyntheticServiceTransportIncludesSDTAndNIT(t *testing.T) {
 	if !bytes.Contains(sdt[0], []byte("satip-lab")) || !bytes.Contains(sdt[0], []byte("Das Erste HD")) {
 		t.Fatalf("SDT missing provider/service descriptor: % x", sdt[0])
 	}
-	if sdt[0][13]&0x02 == 0 {
+	if sdt[0][13]&3 != 1 {
 		t.Fatalf("SDT should advertise EIT present/following in normal synthetic TS: flags=0x%x", sdt[0][13])
 	}
 
@@ -221,7 +221,7 @@ func TestSyntheticServiceTransportClearsSDTEITFlagWhenEITSuppressed(t *testing.T
 	if len(sdt) != 1 {
 		t.Fatalf("SDT sections on PID 0x11: got %d", len(sdt))
 	}
-	if sdt[0][13]&0x02 != 0 {
+	if sdt[0][13]&3 != 0 {
 		t.Fatalf("SDT should not advertise EIT present/following when suppressed: flags=0x%x", sdt[0][13])
 	}
 }

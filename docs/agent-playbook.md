@@ -85,3 +85,5 @@ Cross-repo test flow:
 
 1. `docker compose up` in satip-lab
 2. Point the client at `127.0.0.1` (manual IP) or use a CI service container — see [ci-integration.md](ci-integration.md)
+
+For a receiver without client-visible lab endpoints, follow the [receiver-only checks](agents/README.md#receiver-only-checks). Keep `SATIP_TEST_HTTP_URL` for the harness separate from the advertised description and playlist.

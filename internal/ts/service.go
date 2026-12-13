@@ -196,7 +196,7 @@ func sdtSection(profile ServiceProfile, eitPresentFollowing bool) []byte {
 	loopLength := len(descriptor)
 	eitFlags := byte(0xFC)
 	if eitPresentFollowing {
-		eitFlags |= 0x02
+		eitFlags |= 0x01 // EN 300 468, table 5: p/f is the low bit, schedule is bit 1.
 	}
 	section := []byte{
 		0x42,

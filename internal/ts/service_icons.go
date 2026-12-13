@@ -90,13 +90,13 @@ func imageDescriptors(icon []byte) []byte {
 
 // Extend only the fixture's single-service, single-packet SDT actual. Preserve
 // the original transport/network identifiers, service descriptor and EIT flags.
-func iconPackets(packet []byte, sid int, descriptors []byte) [][]byte {
+func singleServiceSDT(packet []byte, sid int) []byte {
 	if packet[0] != 0x47 || packet[1] != 0x40 || packet[2] != 17 || packet[3]&0xf0 != 0x10 || packet[4] != 0 {
 		return nil
 	}
 	section := packet[5:]
 	n := 3 + int(binary.BigEndian.Uint16(section[1:])&4095)
-	if section[0] != 0x42 || section[5]&1 == 0 || section[6] != 0 || section[7] != 0 || n < 22 || n > len(section) || n+len(descriptors) > 1024 ||
+	if section[0] != 0x42 || section[5]&1 == 0 || section[6] != 0 || section[7] != 0 || n < 22 || n > len(section) ||
 		int(binary.BigEndian.Uint16(section[11:])) != sid || int(binary.BigEndian.Uint16(section[14:])&4095) != n-20 ||
 		section[16] != 0x48 || int(section[17]) != n-22 || mpegCRC32(section[:n]) != 0 {
 		return nil
@@ -106,7 +106,15 @@ func iconPackets(packet []byte, sid int, descriptors []byte) [][]byte {
 			return nil
 		}
 	}
-	body := append(bytes.Clone(section[:n-4]), descriptors...)
+	return section[:n]
+}
+
+func iconPackets(packet []byte, sid int, descriptors []byte) [][]byte {
+	section := singleServiceSDT(packet, sid)
+	if section == nil || len(section)+len(descriptors) > 1024 {
+		return nil
+	}
+	body := append(bytes.Clone(section[:len(section)-4]), descriptors...)
 	body[5] = (body[5] & 0xc1) | ((body[5] + 2) & 0x3e)
 	binary.BigEndian.PutUint16(body[1:], 0xf000|uint16(len(body)+1))
 	binary.BigEndian.PutUint16(body[14:], binary.BigEndian.Uint16(section[14:])&0xf000|uint16(len(body)-16))

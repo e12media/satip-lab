@@ -258,3 +258,7 @@ At minimum, check and update:
 ## Inline service icons
 
 Set `SATIP_LAB_DVB_LOGOS=generated` with `SATIP_LAB_SAMPLE_PROFILE=synthetic` for repeatable test PNGs. Use `fixtures/astra-19.2e-dach.yaml` for 25 services. Check `features.dvb_service_icons` in the agent context. This flag indicates configuration, not the availability of every image. Tune with PID 17, reassemble the matching SDT actual entry and compare the decoded icon before and after a service switch. The standard playlist and XMLTV remain free of logo URLs. For custom artwork and media limits see [the supported profile](../supported-profile.md#inline-service-icons).
+
+## Receiver-only checks
+
+Use [receiver modes](../supported-profile.md#receiver-modes) to separate the client network surface from the test harness. For example, start the binary with `-receiver-mode strict -transport udp -control-port 8890 -profile tvheadend -ssdp-port 0`. Probe `http://127.0.0.1:8890/api/agent/context` locally. Send the client only the advertised device address. Check that the alias paths and lab API return 404 there. Assert 461 on TCP SETUP, retry unicast UDP and inspect the received PIDs before and after PLAY changes. Repeat with TCP and dual mode. Confirm that sessions are released on teardown. Check bare mode with an external playlist. Vendor metadata alone provides no hardware qualification.

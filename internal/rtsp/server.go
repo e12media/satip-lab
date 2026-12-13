@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/e12media/satip-lab/internal/config"
@@ -252,12 +253,18 @@ func (s *Server) handleSetupWithState(conn net.Conn, req request, cseq string, s
 	s.sessionMu.Unlock()
 
 	transport := parseTransport(req.headers["transport"])
+	if (s.cfg.Transport == "udp" && transport.mode != transportUDP) || (s.cfg.Transport == "tcp" && transport.mode != transportInterleaved) {
+		return buildResponse(cseq, "461 Unsupported Transport", nil)
+	}
+	remote := conn.RemoteAddr().(*net.TCPAddr)
+	if s.cfg.Strict() && !transport.validUnicast(req.headers["transport"], remote.IP) {
+		return buildResponse(cseq, "461 Unsupported Transport", nil)
+	}
 	if transport.invalid {
 		return buildResponse(cseq, "461 Unsupported Transport", []string{"Reason: invalid interleaved channel"})
 	}
-	remote := conn.RemoteAddr().(*net.TCPAddr)
 	rawQuery := tuningQueryFromURI(req.uri)
-	setup, err := s.lab.Setup(sessionID, rawQuery, remote.IP.String())
+	setup, err := s.lab.SetupReceiver(sessionID, rawQuery, remote.IP.String(), s.cfg.Strict())
 	if err != nil {
 		switch err {
 		case lab.ErrNoTunerAvailable:
@@ -316,12 +323,16 @@ func (s *Server) handleSetupWithState(conn net.Conn, req request, cseq string, s
 		})
 	}
 
+	ports := ";server_port=5000-5001"
+	if s.cfg.Strict() {
+		ports = ""
+	}
 	return buildResponse(cseq, "200 OK", []string{
 		s.setupSessionHeader(sessionID),
 		fmt.Sprintf(
-			"%s: RTP/AVP;unicast;destination=%s;source=%s;client_port=%d-%d;server_port=5000-5001",
+			"%s: RTP/AVP;unicast;destination=%s;source=%s;client_port=%d-%d%s",
 			s.vendorProfile.TransportHeader,
-			sess.clientIP.String(), s.cfg.PublicHost, transport.rtpPort, transport.rtcpPort,
+			sess.clientIP.String(), s.cfg.PublicHost, transport.rtpPort, transport.rtcpPort, ports,
 		),
 	})
 }
@@ -347,6 +358,13 @@ func (s *Server) handlePlayWithState(req request, cseq string, state *connection
 	setup, err := s.lab.Play(sessionID)
 	if err != nil {
 		return buildResponse(cseq, "454 Session Not Found", nil)
+	}
+	if s.cfg.Strict() {
+		// Apply PLAY updates without restarting the RTP sequence or time base.
+		sess.setPIDs(setup.Session)
+		if sess.streamingActive() {
+			return buildResponse(cseq, "200 OK", s.sessionHeaders(sessionID))
+		}
 	}
 	profile := ts.ServiceProfile{
 		ID:        setup.Service.ID,
@@ -722,6 +740,7 @@ func (s *Server) stopAndDeleteSession(sessionID string) {
 }
 
 type session struct {
+	pids          atomic.Pointer[pidSet]
 	id            string
 	clientIP      net.IP
 	clientRTPPort int
@@ -834,7 +853,7 @@ func (s *session) startUDPStreamingLocked(payloadProvider streamPayloadProvider,
 					continue
 				}
 				payload := payloadProvider()
-				chunk := loop.Next(payload.key, payload.data, payload.preserveContinuityErrors)
+				chunk := s.pids.Load().filter(loop.Next(payload.key, payload.data, payload.preserveContinuityErrors))
 				if len(chunk) > 0 {
 					packetNumber++
 					behaviorPacketNumber++
@@ -911,7 +930,7 @@ func (s *session) startInterleavedStreamingLocked(payloadProvider streamPayloadP
 					continue
 				}
 				payload := payloadProvider()
-				chunk := loop.Next(payload.key, payload.data, payload.preserveContinuityErrors)
+				chunk := s.pids.Load().filter(loop.Next(payload.key, payload.data, payload.preserveContinuityErrors))
 				if len(chunk) > 0 {
 					packetNumber++
 					behaviorPacketNumber++
@@ -1158,6 +1177,38 @@ func parseTransport(header string) transportSpec {
 		spec.destinationIP = net.ParseIP(strings.TrimSpace(m[1]))
 	}
 	return spec
+}
+
+// The permissive parser is retained for existing lab clients. In receiver
+// modes accept one unicast target, with no duplicate or partial fields.
+func (t transportSpec) validUnicast(header string, peer net.IP) bool {
+	fields := strings.Split(strings.ToLower(header), ";")
+	required := fmt.Sprintf("client_port=%d-%d", t.rtpPort, t.rtcpPort)
+	if t.mode == transportInterleaved {
+		if fields[0] != "rtp/avp/tcp" || t.rtpChannel == t.rtcpChannel {
+			return false
+		}
+		required = fmt.Sprintf("interleaved=%d-%d", t.rtpChannel, t.rtcpChannel)
+	} else if (fields[0] != "rtp/avp" && fields[0] != "rtp/avp/udp") || t.rtpPort < 1 || t.rtpPort > 65535 || t.rtcpPort < 1 || t.rtcpPort > 65535 || t.rtpPort == t.rtcpPort {
+		return false
+	}
+	seen := make(map[string]bool)
+	for _, raw := range fields[1:] {
+		field := strings.TrimSpace(raw)
+		name, value, _ := strings.Cut(field, "=")
+		if seen[name] {
+			return false
+		}
+		seen[name] = true
+		switch field {
+		case "unicast", required, "mode=play", `mode="play"`:
+		default:
+			if name != "destination" || !peer.Equal(net.ParseIP(value)) {
+				return false
+			}
+		}
+	}
+	return seen["interleaved"] || seen["client_port"]
 }
 
 func (t transportSpec) destination(remoteIP net.IP) net.IP {

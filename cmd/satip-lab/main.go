@@ -31,6 +31,10 @@ func main() {
 	vendorProfile := flag.String("vendor-profile", defaults.VendorProfile, "RTSP behavior profile selector alias")
 	epgClock := flag.String("epg-clock", defaults.EPGClock, "EPG clock: fixed:<rfc3339> or real")
 	scenario := flag.String("scenario", defaults.ScenarioName(), "normal or tuner_busy")
+	flag.StringVar(&defaults.ReceiverMode, "receiver-mode", defaults.ReceiverMode, "lab, strict or bare")
+	flag.StringVar(&defaults.Transport, "transport", defaults.Transport, "both, tcp or udp")
+	flag.IntVar(&defaults.ControlPort, "control-port", defaults.ControlPort, "optional strict/bare loopback API port")
+	flag.BoolVar(&defaults.MediaEIT, "media-eit", defaults.MediaEIT, "insert EIT into matching service files")
 	flag.Parse()
 	activeProfile := *profile
 	profileFlagSet := false
@@ -48,6 +52,10 @@ func main() {
 	}
 
 	cfg := config.Config{
+		MediaEIT:            defaults.MediaEIT,
+		ReceiverMode:        defaults.ReceiverMode,
+		Transport:           defaults.Transport,
+		ControlPort:         defaults.ControlPort,
 		BindAddress:         *bind,
 		PublicHost:          *publicHost,
 		HTTPPort:            *httpPort,

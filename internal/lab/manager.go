@@ -191,7 +191,11 @@ func (m *Manager) Catalog() Catalog {
 }
 
 func (m *Manager) Setup(sessionID, rawQuery, client string) (SetupResult, error) {
-	service, mux, err := m.catalog.MatchService(rawQuery)
+	return m.SetupReceiver(sessionID, rawQuery, client, false)
+}
+
+func (m *Manager) SetupReceiver(sessionID, rawQuery, client string, allowPMT bool) (SetupResult, error) {
+	service, mux, err := m.catalog.matchService(rawQuery, allowPMT)
 	if err != nil {
 		m.record(Event{Type: "setup_rejected", Message: err.Error()})
 		return SetupResult{}, err

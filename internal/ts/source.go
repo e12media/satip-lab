@@ -17,6 +17,7 @@ const (
 )
 
 type Source struct {
+	MediaEIT       bool
 	Path           string
 	MediaDir       string
 	DVBLogos       string
@@ -44,6 +45,9 @@ func (s *Source) LoadServicePayloadWithOptions(profile ServiceProfile, eit EITOp
 	if media, ok, err := s.loadMediaDirPayload(profile); err != nil {
 		return nil, err
 	} else if ok {
+		if s.MediaEIT && !eit.Suppress {
+			insertMediaEIT(media, profile, eit)
+		}
 		return s.withServiceIcon(media, profile, false), nil
 	}
 	if sampleName, ok := s.sampleAssetName(profile); ok {

@@ -26,7 +26,10 @@ type Simulator struct {
 }
 
 func New(cfg config.Config) (*Simulator, error) {
-	source := &ts.Source{Path: cfg.TransportStreamPath, MediaDir: cfg.MediaDir, DVBLogos: cfg.DVBLogos, SampleProfile: cfg.SampleProfile}
+	if err := cfg.ValidateReceiver(); err != nil {
+		return nil, err
+	}
+	source := &ts.Source{MediaEIT: cfg.MediaEIT, Path: cfg.TransportStreamPath, MediaDir: cfg.MediaDir, DVBLogos: cfg.DVBLogos, SampleProfile: cfg.SampleProfile}
 	catalog := lab.DefaultCatalog()
 	if strings.TrimSpace(cfg.CatalogPath) != "" {
 		list, err := channels.LoadCatalogFile(cfg.CatalogPath)
@@ -59,6 +62,7 @@ func (s *Simulator) Start() error {
 		return err
 	}
 	if err := s.rtsp.Start(); err != nil {
+		_ = s.http.Stop(context.Background())
 		return err
 	}
 	if s.cfg.SSDPort > 0 {
