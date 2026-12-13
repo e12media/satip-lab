@@ -20,8 +20,9 @@ func TestLiveEITAdvancesBothServicesWithoutChangingPacketPositions(t *testing.T)
 	InsertMuxEIT(mux, profiles, EITOptions{})
 	bySID := map[int]ServiceProfile{1001: profiles[0], 1003: profiles[1]}
 	now := time.Date(2026, 3, 29, 0, 59, 55, 0, time.UTC)
-	a := RewriteLiveEIT(mux, bySID, now, 5*time.Second, 0)
-	b := RewriteLiveEIT(mux, bySID, now.Add(5*time.Second), 5*time.Second, 1)
+	latched := make(LiveEITSlot)
+	a := RewriteLiveEIT(mux, bySID, now, 5*time.Second, 0, latched)
+	b := RewriteLiveEIT(mux, bySID, now, 5*time.Second, 1, latched)
 	for i := 1; i < 5; i++ {
 		first, next := a[i*188:(i+1)*188], b[i*188:(i+1)*188]
 		if PID(first) != 18 || !bytes.Equal(first[:5], next[:5]) || bytes.Equal(first[19:21], next[19:21]) {
@@ -38,6 +39,21 @@ func TestLiveEITAdvancesBothServicesWithoutChangingPacketPositions(t *testing.T)
 	}
 }
 
+func TestLiveEITKeepsPresentFollowingVersionAcrossChunkBoundary(t *testing.T) {
+	profile := ServiceProfile{ID: "one", Name: "One", ServiceID: 1001}
+	profiles := map[int]ServiceProfile{1001: profile}
+	origin := time.Date(2026, 3, 29, 0, 59, 55, 0, time.UTC)
+	tables := EITPresentFollowingSections(profile, EITOptions{Now: origin})
+	present := syntheticPacket(18, true, 0, psiPayload(tables[0]))
+	following := syntheticPacket(18, true, 1, psiPayload(tables[1]))
+	latched := make(LiveEITSlot)
+	one := RewriteLiveEIT(present, profiles, origin, 5*time.Second, 0, latched)
+	two := RewriteLiveEIT(following, profiles, origin, 5*time.Second, 1, latched)
+	three := RewriteLiveEIT(present, profiles, origin, 5*time.Second, 1, latched)
+	if one[10] != two[10] || two[10] == three[10] || !bytes.Equal(two[19:26], three[19:26]) {
+		t.Fatal("following must retain the previous version and promote on the next present")
+	}
+}
 func TestMarkMuxSDTPresentFollowing(t *testing.T) {
 	a := ServiceProfile{ID: "one", Name: "One", ServiceID: 1001}
 	b := ServiceProfile{ID: "two", Name: "Two", ServiceID: 1002}

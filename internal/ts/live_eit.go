@@ -102,9 +102,13 @@ func markMuxSDTPresentFollowing(packet []byte, transportID uint16, services map[
 	updateSectionCRC(section)
 }
 
+// LiveEITSlot returns the latched event slot for a pair. Switch versions
+// on present, then keep following on that version until present repeats.
+type LiveEITSlot map[int]int64
+
 // RewriteLiveEIT updates only single-packet EIT p/f sections for the lab
 // services on this mux. Keep the TS header, EIT triplet and continuity counter.
-func RewriteLiveEIT(chunk []byte, profiles map[int]ServiceProfile, start time.Time, duration time.Duration, slot int64) []byte {
+func RewriteLiveEIT(chunk []byte, profiles map[int]ServiceProfile, origin time.Time, duration time.Duration, slot int64, latched LiveEITSlot) []byte {
 	out := chunk
 	copied := false
 	for off := 0; off+188 <= len(chunk); off += 188 {
@@ -120,20 +124,26 @@ func RewriteLiveEIT(chunk []byte, profiles map[int]ServiceProfile, start time.Ti
 		if oldLength < 18 || begin+oldLength > len(packet) || mpegCRC32(packet[begin:begin+oldLength]) != 0 {
 			continue
 		}
-		profile, ok := profiles[int(binary.BigEndian.Uint16(packet[begin+3:]))]
+		sid := int(binary.BigEndian.Uint16(packet[begin+3:]))
+		profile, ok := profiles[sid]
 		if !ok {
 			continue
 		}
 		number := int(packet[begin+6])
+		eventSlot, seen := latched[sid]
+		if !seen || number == 0 {
+			eventSlot = slot
+			latched[sid] = slot
+		}
 		running := 4
 		if number == 1 {
 			running = 1
 		}
-		section := eitSection(profile, number, 1, running, start.Add(time.Duration(number)*duration), duration)
+		section := eitSection(profile, number, 1, running, origin.Add((time.Duration(eventSlot)+time.Duration(number))*duration), duration)
 		if begin+len(section) > len(packet) {
 			continue
 		}
-		section[5] = 0xc1 | byte(slot&31)<<1
+		section[5] = 0xc1 | byte(eventSlot&31)<<1
 		copy(section[8:12], packet[begin+8:begin+12])
 		updateSectionCRC(section)
 		if !copied {

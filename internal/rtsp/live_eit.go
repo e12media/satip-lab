@@ -35,8 +35,9 @@ func (s *Server) liveEITForMux(mux lab.Mux) func([]byte, time.Time) []byte {
 	if clock.Mode == "real" {
 		clock.Now = start.In(clock.Now.Location())
 	}
+	latched := make(ts.LiveEITSlot)
 	return func(chunk []byte, now time.Time) []byte {
 		slot := int64(now.Sub(start) / duration)
-		return ts.RewriteLiveEIT(chunk, profiles, clock.Now.Add(time.Duration(slot)*duration), duration, slot)
+		return ts.RewriteLiveEIT(chunk, profiles, clock.Now, duration, slot, latched)
 	}
 }

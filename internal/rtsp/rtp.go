@@ -9,16 +9,17 @@ import (
 const payloadTypeMP2T = 33
 
 type RTPSender struct {
-	sequence      uint16
-	timestamp     uint32
-	ssrc          uint32
-	interval      time.Duration
-	timestampStep uint32
-	rewrite       func([]byte, time.Time) []byte
+	sequence  uint16
+	timestamp uint32
+	ssrc      uint32
+	interval  time.Duration
+	muxRate   int64
+	remainder int64
+	rewrite   func([]byte, time.Time) []byte
 }
 
 func NewRTPSender() *RTPSender {
-	return &RTPSender{ssrc: 0x73617470, interval: 10 * time.Millisecond, timestampStep: 90000 / 25}
+	return &RTPSender{ssrc: 0x73617470, interval: 10 * time.Millisecond}
 }
 
 func (r *RTPSender) prepare(chunk []byte, now time.Time) []byte {
@@ -45,11 +46,30 @@ func (r *RTPSender) Packet(mpegTsChunk []byte) []byte {
 	binary.BigEndian.PutUint32(packet[8:12], r.ssrc)
 	copy(packet[12:], mpegTsChunk)
 
-	r.Skip()
+	r.skipChunk(len(mpegTsChunk))
 	return packet
 }
 
 func (r *RTPSender) Skip() {
+	r.skipChunk(1316)
+}
+
+func (r *RTPSender) skipChunk(size int) {
 	r.sequence++
-	r.timestamp += r.timestampStep
+	if r.muxRate == 0 {
+		r.timestamp += 90000 / 25
+		return
+	}
+	ticks := int64(size)*8*90000 + r.remainder
+	r.timestamp += uint32(ticks / r.muxRate)
+	r.remainder = ticks % r.muxRate
+}
+
+// Keep the fixed RTP packet cadence for legacy streams. At an explicit mux
+// rate, account for a short chunk before starting the next packet.
+func (r *RTPSender) packetDelay(size int) time.Duration {
+	if size == 0 || r.muxRate == 0 {
+		return r.interval
+	}
+	return time.Duration(int64(time.Second) * int64(size) * 8 / r.muxRate)
 }

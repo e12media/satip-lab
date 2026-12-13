@@ -76,6 +76,8 @@ class Evidence:
         self.pids = set()
         self.versions = set()
         self.events = set()
+        self.programs = set()
+        self.elements = set()
         self.first = None
         self.last = None
         self.sequence_gaps = 0
@@ -101,12 +103,44 @@ class Evidence:
             start = pos + 1 + packet[pos]
             if start + 16 > 188:
                 continue
-            section = packet[start:]
+            length = 3 + (int.from_bytes(packet[start + 1:start + 3], "big") & 4095)
+            if length < 12 or start + length > 188:
+                continue
+            section = packet[start:start + length]
             version = (section[5] >> 1) & 31
-            if (pid == 0 and section[0] == 0) or (pid in {5100, 5120, 5200} and section[0] == 2):
+            is_pat = pid == 0 and section[0] == 0
+            is_pmt = pid in {5100, 5120, 5200} and section[0] == 2
+            is_eit = pid == 18 and section[0] == 0x4E and length >= 30
+            if not (is_pat or is_pmt or is_eit):
+                continue
+            assert mpeg_crc(section) == 0, (pid, version)
+            if is_pat or is_pmt:
                 self.versions.add((pid, version))
-            if pid == 18 and section[0] == 0x4E and section[6] == 0:
+            if is_pat:
+                for pos in range(8, length - 4, 4):
+                    sid = int.from_bytes(section[pos:pos + 2], "big")
+                    pmt = int.from_bytes(section[pos + 2:pos + 4], "big") & 8191
+                    self.programs.add((version, sid, pmt))
+            if is_pmt:
+                pcr = int.from_bytes(section[8:10], "big") & 8191
+                pos = 12 + (int.from_bytes(section[10:12], "big") & 4095)
+                elementary = set()
+                while pos + 5 <= length - 4:
+                    elementary.add(int.from_bytes(section[pos + 1:pos + 3], "big") & 8191)
+                    pos += 5 + (int.from_bytes(section[pos + 3:pos + 5], "big") & 4095)
+                assert pos == length - 4, (pid, version)
+                self.elements.add((pid, version, pcr, frozenset(elementary)))
+            if is_eit and section[6] == 0:
                 self.events.add((int.from_bytes(section[3:5], "big"), version, section[14:16]))
+
+
+def mpeg_crc(section):
+    crc = 0xFFFFFFFF
+    for octet in section:
+        crc ^= octet << 24
+        for _ in range(8):
+            crc = ((crc << 1) ^ (0x04C11DB7 if crc & 0x80000000 else 0)) & 0xFFFFFFFF
+    return crc
 
 
 def api(port, path, body=None):
@@ -147,6 +181,12 @@ def verify(rtsp, control, phase_check):
         if phase_check:
             assert {5111, 5112, 5113, 5120} <= full.pids, full.pids
             assert {(0, 0), (0, 1), (5100, 0), (5120, 1), (5200, 1)} <= full.versions, full.versions
+            assert {(0, 1001, 5100), (0, 1003, 5200), (1, 1001, 5120), (1, 1003, 5200)} <= full.programs, full.programs
+            assert {
+                (5100, 0, 5101, frozenset({5101, 5102, 5103})),
+                (5120, 1, 5111, frozenset({5111, 5112, 5113})),
+                (5200, 1, 5201, frozenset({5201, 5202})),
+            } <= full.elements, full.elements
             assert all(len({event for event in full.events if event[0] == sid}) > 1 for sid in (1001, 1003)), full.events
         try:
             api(control, "/api/scenario", {"name": "rtp_loss"})

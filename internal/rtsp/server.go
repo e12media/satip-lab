@@ -384,7 +384,7 @@ func (s *Server) handlePlayWithState(req request, cseq string, state *connection
 		sender := NewRTPSender()
 		if s.cfg.TSMuxRate > 0 {
 			sender.interval = time.Duration(int64(time.Second) * 1316 * 8 / int64(s.cfg.TSMuxRate))
-			sender.timestampStep = uint32((int64(sender.interval)*90000 + int64(time.Second)/2) / int64(time.Second))
+			sender.muxRate = int64(s.cfg.TSMuxRate)
 		}
 		if s.cfg.EITEventSeconds > 0 {
 			sender.rewrite = s.liveEITForMux(setup.Mux)
@@ -851,6 +851,7 @@ func (s *session) startUDPStreamingLocked(payloadProvider streamPayloadProvider,
 		var lastBehavior streamBehavior
 		var behaviorStartedAt time.Time
 		var nextRTCP time.Time
+		var shortChunk bool
 		ticker := time.NewTicker(sender.interval)
 		defer ticker.Stop()
 		for {
@@ -878,6 +879,12 @@ func (s *session) startUDPStreamingLocked(payloadProvider streamPayloadProvider,
 				}
 				payload := payloadProvider()
 				chunk := sender.prepare(s.pids.Load().filter(loop.Next(payload.key, payload.data, payload.preserveContinuityErrors)), now)
+				if sender.muxRate != 0 && len(chunk) != 0 && len(chunk) != 1316 {
+					ticker.Reset(sender.packetDelay(len(chunk)))
+				} else if sender.muxRate != 0 && shortChunk {
+					ticker.Reset(sender.interval)
+				}
+				shortChunk = len(chunk) != 0 && len(chunk) != 1316
 				if len(chunk) > 0 {
 					packetNumber++
 					behaviorPacketNumber++
@@ -894,7 +901,7 @@ func (s *session) startUDPStreamingLocked(payloadProvider streamPayloadProvider,
 							return
 						}
 					} else {
-						sender.Skip()
+						sender.skipChunk(len(chunk))
 					}
 				}
 			}
@@ -922,6 +929,7 @@ func (s *session) startInterleavedStreamingLocked(payloadProvider streamPayloadP
 		var lastBehavior streamBehavior
 		var behaviorStartedAt time.Time
 		var nextRTCP time.Time
+		var shortChunk bool
 		ticker := time.NewTicker(sender.interval)
 		defer ticker.Stop()
 		for {
@@ -955,6 +963,12 @@ func (s *session) startInterleavedStreamingLocked(payloadProvider streamPayloadP
 				}
 				payload := payloadProvider()
 				chunk := sender.prepare(s.pids.Load().filter(loop.Next(payload.key, payload.data, payload.preserveContinuityErrors)), now)
+				if sender.muxRate != 0 && len(chunk) != 0 && len(chunk) != 1316 {
+					ticker.Reset(sender.packetDelay(len(chunk)))
+				} else if sender.muxRate != 0 && shortChunk {
+					ticker.Reset(sender.interval)
+				}
+				shortChunk = len(chunk) != 0 && len(chunk) != 1316
 				if len(chunk) > 0 {
 					packetNumber++
 					behaviorPacketNumber++
@@ -982,7 +996,7 @@ func (s *session) startInterleavedStreamingLocked(payloadProvider streamPayloadP
 							return
 						}
 					} else {
-						sender.Skip()
+						sender.skipChunk(len(chunk))
 					}
 				}
 			}
