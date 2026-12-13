@@ -202,7 +202,8 @@ See `docs/api.md` for request/response shapes.
 - If `SATIP_LAB_SAMPLE_PROFILE=h264_silent`, ZDF HD uses the same style of H.264 test pattern with silent AAC audio for audio-selection and muted-audio behavior tests.
 - If `SATIP_LAB_MEDIA_DIR` points to a directory, readable files named `<service-id>.ts` are looped for matching services. Missing service files fall back to the selected sample profile or synthetic TS.
 - If `SATIP_LAB_TS_PATH` points to a readable file, that file is looped for every service instead.
-- Looped MPEG-TS files use PCR as their common loop clock and preserve monotonic PCR, PTS, DTS, and per-PID continuity counters across payload boundaries. The `cc_errors` scenario preserves its intentional counter corruption. RTP sequence numbers and timestamps remain continuous for each PLAY stream.
+- Looped MPEG-TS files use one offset for PCR, PTS, and DTS. Regular video PTS determines the loop duration when it fits all timestamp tracks. Other files use an estimate from PCR or PES timestamps. Per-PID TS continuity counters and RTP sequence numbers and timestamps carry across repeats. The `cc_errors` scenario preserves its intentional counter corruption.
+- For regular video loops, the lab trims trailing ADTS AAC frames that start at or beyond the next repeat when the final audio PES fits in a single TS packet. Other audio payloads are passed through. Use sample-aligned fixtures for sample-exact audio.
 
 ## RTCP
 

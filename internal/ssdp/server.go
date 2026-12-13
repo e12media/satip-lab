@@ -11,10 +11,9 @@ import (
 )
 
 type Server struct {
-	cfg       config.Config
-	conn      *net.UDPConn
-	stopCh    chan struct{}
-	multicast *net.UDPAddr
+	cfg    config.Config
+	conn   *net.UDPConn
+	stopCh chan struct{}
 }
 
 func New(cfg config.Config) *Server {
@@ -30,21 +29,43 @@ func (s *Server) Start() error {
 	if err != nil {
 		return err
 	}
-	s.conn = conn
-
-	mcast, err := net.ResolveUDPAddr("udp4", "239.255.255.250:1900")
-	if err != nil {
-		return err
+	mcast := &net.UDPAddr{IP: net.IPv4(239, 255, 255, 250), Port: 1900}
+	stop := make(chan struct{})
+	s.conn, s.stopCh = conn, stop
+	go s.readLoop(conn)
+	packet := ipv4.NewPacketConn(conn)
+	if err := joinMulticastGroup(packet, mcast); err != nil {
+		return fmt.Errorf("join SSDP multicast group (unicast remains available): %w", err)
 	}
-	s.multicast = mcast
-	if err := ipv4.NewPacketConn(conn).JoinGroup(nil, mcast); err != nil {
-		return err
-	}
-
-	s.stopCh = make(chan struct{})
-	go s.readLoop()
-	go s.notifyLoop()
+	go s.notifyLoop(conn, mcast, stop)
 	return nil
+}
+
+func joinMulticastGroup(conn *ipv4.PacketConn, group *net.UDPAddr) error {
+	defaultErr := conn.JoinGroup(nil, group)
+	if defaultErr == nil {
+		return nil
+	}
+	// Some systems cannot resolve a default multicast interface even when a
+	// usable IPv4 interface exists. Try explicit memberships in that case.
+	interfaces, err := net.Interfaces()
+	if err != nil {
+		return defaultErr
+	}
+	joined := false
+	for i := range interfaces {
+		iface := &interfaces[i]
+		if iface.Flags&(net.FlagUp|net.FlagMulticast) != net.FlagUp|net.FlagMulticast {
+			continue
+		}
+		if conn.JoinGroup(iface, group) == nil {
+			joined = true
+		}
+	}
+	if joined {
+		return nil
+	}
+	return defaultErr
 }
 
 func (s *Server) Stop() {
@@ -58,41 +79,29 @@ func (s *Server) Stop() {
 	}
 }
 
-func (s *Server) readLoop() {
+func (s *Server) readLoop(conn *net.UDPConn) {
 	buf := make([]byte, 4096)
 	for {
-		if s.stopCh == nil {
+		n, remote, err := conn.ReadFromUDP(buf)
+		if err != nil {
 			return
 		}
-		_ = s.conn.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
-		n, remote, err := s.conn.ReadFromUDP(buf)
-		if err != nil {
-			select {
-			case <-s.stopCh:
-				return
-			default:
-				if ne, ok := err.(net.Error); ok && ne.Timeout() {
-					continue
-				}
-				return
-			}
-		}
 		if isSatIPSearch(string(buf[:n])) {
-			_, _ = s.conn.WriteToUDP([]byte(s.searchResponse()), remote)
+			_, _ = conn.WriteToUDP([]byte(s.searchResponse()), remote)
 		}
 	}
 }
 
-func (s *Server) notifyLoop() {
+func (s *Server) notifyLoop(conn *net.UDPConn, multicast *net.UDPAddr, stop <-chan struct{}) {
 	ticker := time.NewTicker(30 * time.Second)
 	defer ticker.Stop()
 	for {
 		select {
-		case <-s.stopCh:
+		case <-stop:
 			return
 		case <-ticker.C:
 			msg := []byte(s.notifyMessage())
-			_, _ = s.conn.WriteToUDP(msg, s.multicast)
+			_, _ = conn.WriteToUDP(msg, multicast)
 		}
 	}
 }

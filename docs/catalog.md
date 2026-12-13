@@ -61,3 +61,25 @@ The first five entries keep the default service ids and `tvg_id` values:
 | `arte-hd` | `arte.de` |
 | `3sat-hd` | `3sat.de` |
 | `phoenix-hd` | `phoenix.de` |
+
+### Playable media
+
+Generate one H.264/AAC MPEG-TS fixture per catalog service with FFmpeg and ffprobe.
+Supply a local MPEG-TS file containing a DVB subtitle stream you are authorized to
+use, with a cue in its first 12 seconds.
+
+```bash
+bash tool/generate_catalog_media.sh media /path/to/dvb-subtitle-input.ts
+SATIP_LAB_TEST_CATALOG_MEDIA_DIR="$PWD/media" go test -count=1 ./internal/ts -run '^TestCatalogMediaTiming$'
+SATIP_LAB_CATALOG=fixtures/astra-19.2e-dach.yaml SATIP_LAB_MEDIA_DIR=media go run ./cmd/satip-lab
+```
+
+Das Erste HD is progressive HD, ZDF HD has German and English AAC tone tracks,
+arte HD carries the provided DVB subtitles, 3sat HD is interlaced, and phoenix HD
+uses an SD clip. The other services use progressive SD or HD clips. Each fixture
+uses its catalog service's PMT, video, and primary audio PIDs. The additional
+audio and subtitle tracks use the PID after primary audio and appear in the PMT.
+
+The generator targets the lab's fixed RTP pacing of 1,316 bytes every 10 ms.
+The optional test checks that each file fits that rate and repeats on a
+12-second video clock with aligned audio and video starts.

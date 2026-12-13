@@ -20,6 +20,7 @@ type RTSPProbeOptions struct {
 	Destination    string
 	Profile        string
 	Timeout        time.Duration
+	TuningQuery    string
 }
 
 type RTSPProbeResult struct {
@@ -97,6 +98,9 @@ func ProbeRTSPRTP(ctx context.Context, opts RTSPProbeOptions) (RTSPProbeResult, 
 	if opts.Timeout == 0 {
 		opts.Timeout = 5 * time.Second
 	}
+	if opts.TuningQuery == "" {
+		opts.TuningQuery = "src=1&freq=11494&pol=h&msys=dvbs2&sr=22000&pids=0,17,5100,5101,5102"
+	}
 
 	ctx, cancel := context.WithTimeout(ctx, opts.Timeout)
 	defer cancel()
@@ -130,9 +134,9 @@ func ProbeRTSPRTP(ctx context.Context, opts RTSPProbeOptions) (RTSPProbeResult, 
 	}
 
 	setupExchange, err := rtspExchangeEvidence(conn, "SETUP", fmt.Sprintf(
-		"SETUP rtsp://%s:%d/?src=1&freq=11494&pol=h&msys=dvbs2&sr=22000&pids=0,17,5100,5101,5102 RTSP/1.0\r\n"+
+		"SETUP rtsp://%s:%d/?%s RTSP/1.0\r\n"+
 			"CSeq: 1\r\nTransport: %s\r\n\r\n",
-		opts.Host, opts.Port, strings.Join(transportParts, ";"),
+		opts.Host, opts.Port, opts.TuningQuery, strings.Join(transportParts, ";"),
 	))
 	if err != nil {
 		return RTSPProbeResult{}, err

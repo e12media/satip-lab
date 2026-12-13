@@ -302,3 +302,38 @@ Use `--rtp-destination <host-ip-from-container>` when the simulator runs behind 
 | RTSP session | Yes |
 | Playback | Yes (looped TS; player-dependent) |
 | Production hardware sign-off | **No** — real hardware required |
+
+## SatStream handover checks
+
+The standard Go suite checks three file repeats over RTP/UDP and interleaved TCP,
+including video cadence, A/V timestamp alignment, and continuity counters. The
+SSDP integration test follows an M-SEARCH response through device XML and M3U.
+To repeat discovery over multicast, set the interface used by the host's default
+IPv4 multicast route.
+
+```bash
+SATIP_LAB_TEST_MULTICAST_INTERFACE=eth0 go test ./internal/simulator -run '^TestSSDPDiscoveryMulticast$'
+```
+
+Extract the five SatStream handover clips and point the opt-in FFmpeg test to the
+`media` directory. It decodes video and AAC on five simultaneous sessions across
+three loop boundaries and checks for timestamp warnings and leaked sessions or
+tuners. The wire test checks exact A/V alignment with a sample-aligned audio
+clock. The FFmpeg check requires all five original 300-frame clips and verifies
+their length with ffprobe.
+
+```bash
+SATIP_LAB_HANDOVER_MEDIA_DIR=/path/to/handover/media \
+  go test -count=1 ./internal/simulator -run '^TestHandoverMixedTransportDecoding$'
+```
+
+Run the recovery fixture once in the normal suite or repeat it overnight. Each
+cycle starts a fresh simulator, zaps across the five default services under
+normal playback, loss, jitter, and a blackhole, then checks recovery and session
+cleanup. The probe reports the duration of each RTSP/RTP check. The FFmpeg test
+checks decoded frames.
+
+```bash
+SATIP_LAB_TEST_ENDURANCE=8h \
+  go test -count=1 -timeout 8h5m ./internal/simulator -run '^TestPlaybackRecovery$'
+```

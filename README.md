@@ -107,7 +107,8 @@ SATIP_LAB_MEDIA_DIR=media go run ./cmd/satip-lab
 service. When `SATIP_LAB_MEDIA_DIR` is set, files named `<service-id>.ts` are
 used per service; missing services fall back to the selected sample profile or
 synthetic TS. At loop boundaries, the server rebases MPEG-TS PCR, PTS, and DTS
-using the program clock and keeps per-PID TS continuity counters moving forward.
+using the video cadence when regular, with a PCR or PES timestamp estimate as a
+fallback. Per-PID TS continuity counters carry across repeats.
 RTP sequence numbers and timestamps remain continuous for each PLAY stream.
 
 ### Docker Desktop (macOS / Windows)

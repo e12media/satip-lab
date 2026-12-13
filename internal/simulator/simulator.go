@@ -64,7 +64,7 @@ func (s *Simulator) Start() error {
 	if s.cfg.SSDPort > 0 {
 		if err := s.ssdp.Start(); err != nil {
 			fmt.Fprintf(os.Stderr,
-				"Warning: SSDP on port %d unavailable (%v). Use manual server IP %s instead.\n",
+				"Warning: SSDP on port %d reported an error (%v). Manual server URL: %s\n",
 				s.cfg.SSDPort, err, s.cfg.HTTPBaseURL(),
 			)
 		}

@@ -56,11 +56,22 @@ When `features.per_service_media` is true, client visual playback tests can set
 highest-priority override; missing per-service files fall back to the selected
 sample profile or synthetic TS.
 
+For the larger catalog, [generate 25 playable fixtures](../catalog.md#playable-media)
+covering progressive SD and HD, interlaced video, multiple audio tracks, and DVB
+subtitles.
+
+For SSDP discovery tests, verify the UDP response, device description, and
+advertised playlist. The server keeps answering unicast searches when it cannot
+join the multicast group. Check multicast separately on the client network.
+
 When `features.monotonic_media_timing` is true, repeated MPEG-TS file payloads
-use PCR as their common loop clock and keep PCR, PTS, DTS, and per-PID TS
-continuity counters moving forward across boundaries. RTP sequence numbers and
-RTP timestamps are likewise continuous for the lifetime of a PLAY stream. The
+use a common offset for PCR, PTS, and DTS. For regular video PTS, the offset
+preserves the frame interval across repeats. Other files use timing estimated
+from PCR or PES timestamps. Per-PID TS continuity counters, RTP sequence numbers,
+and RTP timestamps are continuous for the lifetime of a PLAY stream. The
 intentional `cc_errors` scenario preserves its corrupted counters.
+When the final ADTS AAC PES fits in one TS packet, the lab can trim trailing
+frames whose timestamps overlap the next repeat.
 
 When `features.frontend_lifecycle` is true, client tests can assert that normal
 `SETUP` reports `frontend.state=tuning` before the deterministic lock window
