@@ -262,3 +262,11 @@ Set `SATIP_LAB_DVB_LOGOS=generated` with `SATIP_LAB_SAMPLE_PROFILE=synthetic` fo
 ## Receiver-only checks
 
 Use [receiver modes](../supported-profile.md#receiver-modes) to separate the client network surface from the test harness. For example, start the binary with `-receiver-mode strict -transport udp -control-port 8890 -profile tvheadend -ssdp-port 0`. Probe `http://127.0.0.1:8890/api/agent/context` locally. Send the client only the advertised device address. Check that the alias paths and lab API return 404 there. Assert 461 on TCP SETUP, retry unicast UDP and inspect the received PIDs before and after PLAY changes. Repeat with TCP and dual mode. Confirm that sessions are released on teardown. Check bare mode with an external playlist. Vendor metadata alone provides no hardware qualification.
+
+Hardware Compatibility 2.0 exercises strict and bare receivers using
+`receiver_sid_tuning`, `shared_mux_media`, `paced_ts_muxrate`, and
+`live_eit_slots` in the agent context. See the [fixture commands and expected
+wire behavior](../compatibility/hardware-2.md) for SID, live PID replacement,
+table changes, and accelerated EIT.
+For locally generated playback evidence, use `satip-lab-compat-evidence
+--import-probe` to produce the sanitized replay steps.

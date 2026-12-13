@@ -277,6 +277,10 @@ In either receiver mode SETUP can identify a service by its PMT alone. SETUP and
 
 `SATIP_LAB_TRANSPORT` accepts `both` (default), `tcp` (interleaved) or `udp` (unicast). A disallowed SETUP returns 461 before tuner allocation. Strict and bare modes require a single supported transport and explicit UDP client ports or TCP interleaved channels. The UDP destination must be the RTSP peer. Receiver modes omit the legacy fixed server_port hint.
 
+The [Hardware Compatibility 2.0 fixture](compatibility/hardware-2.md) adds
+opt-in shared media muxes, a higher constant TS bitrate and accelerated live
+EIT, and demonstrates SID tuning and PMT-only startup in both receiver modes.
+
 ### Broadcast fixtures
 
 Run `bash tool/generate_catalog_media.sh /tmp/lab-media --broadcast` with FFmpeg and libx264. Set `SATIP_LAB_MEDIA_DIR=/tmp/lab-media` and use the bundled 25-service catalog. Test patterns and tones include 720p H.264/AAC, two AAC tracks on ZDF (request PID 6121 too), 1080i H.264/AC-3 with a longer PAT interval on arte, 576i on 3sat and SD MPEG-2/MP2 on phoenix. These codec assignments and low bitrates are synthetic. The original subtitle-input workflow is unchanged.

@@ -35,6 +35,9 @@ func main() {
 	flag.StringVar(&defaults.Transport, "transport", defaults.Transport, "both, tcp or udp")
 	flag.IntVar(&defaults.ControlPort, "control-port", defaults.ControlPort, "optional strict/bare loopback API port")
 	flag.BoolVar(&defaults.MediaEIT, "media-eit", defaults.MediaEIT, "insert EIT into matching service files")
+	flag.StringVar(&defaults.MuxMediaDir, "mux-media-dir", defaults.MuxMediaDir, "directory of shared MPEG-TS loops named <mux-id>.ts")
+	flag.IntVar(&defaults.TSMuxRate, "ts-muxrate", defaults.TSMuxRate, "opt-in MPEG-TS output rate in bits per second")
+	flag.IntVar(&defaults.EITEventSeconds, "eit-event-seconds", defaults.EITEventSeconds, "opt-in live EIT event length in seconds")
 	flag.Parse()
 	activeProfile := *profile
 	profileFlagSet := false
@@ -53,6 +56,9 @@ func main() {
 
 	cfg := config.Config{
 		MediaEIT:            defaults.MediaEIT,
+		MuxMediaDir:         defaults.MuxMediaDir,
+		TSMuxRate:           defaults.TSMuxRate,
+		EITEventSeconds:     defaults.EITEventSeconds,
 		ReceiverMode:        defaults.ReceiverMode,
 		Transport:           defaults.Transport,
 		ControlPort:         defaults.ControlPort,
