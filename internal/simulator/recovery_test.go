@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/e12media/satip-lab/internal/channels"
 	"github.com/e12media/satip-lab/internal/config"
 	"github.com/e12media/satip-lab/internal/smoke"
 )
@@ -29,12 +30,6 @@ func TestPlaybackRecovery(t *testing.T) {
 		t.Run(fmt.Sprint(cycle), func(t *testing.T) {
 			cfg, sim := startGeneratedStreamSimulator(t)
 			t.Cleanup(func() { stopTestSimulator(sim) })
-			probe := func(timeout time.Duration) (smoke.RTSPProbeResult, error) {
-				t.Helper()
-				return smoke.ProbeRTSPRTP(context.Background(), smoke.RTSPProbeOptions{
-					Host: cfg.PublicHost, Port: cfg.RTSPPort, Timeout: timeout,
-				})
-			}
 			setScenario := func(name string) {
 				t.Helper()
 				client := &http.Client{Timeout: 2 * time.Second}
@@ -48,10 +43,13 @@ func TestPlaybackRecovery(t *testing.T) {
 					t.Fatalf("set scenario %s: %s", name, response.Status)
 				}
 			}
-			for _, name := range []string{"normal", "rtp_loss", "rtp_jitter", "rtp_blackhole", "normal"} {
+			for i, name := range []string{"normal", "rtp_loss", "rtp_jitter", "rtp_blackhole", "normal"} {
 				setScenario(name)
+				channel := channels.DachChannels[i]
 				start := time.Now()
-				_, err := probe(time.Second)
+				_, err := smoke.ProbeRTSPRTP(context.Background(), smoke.RTSPProbeOptions{
+					Host: cfg.PublicHost, Port: cfg.RTSPPort, Timeout: time.Second, TuningQuery: channel.TuningQuery(),
+				})
 				if name == "rtp_blackhole" {
 					var op *net.OpError
 					if !errors.As(err, &op) || op.Net != "udp" || !op.Timeout() {
@@ -71,7 +69,7 @@ func TestPlaybackRecovery(t *testing.T) {
 				} else if err != nil {
 					t.Fatalf("%s RTP probe: %v", name, err)
 				}
-				t.Logf("%s probe finished in %s", name, time.Since(start))
+				t.Logf("%s probe on %s finished in %s", name, channel.Name, time.Since(start))
 				assertIdleAfterProbe(t, cfg)
 			}
 		})

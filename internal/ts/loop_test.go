@@ -66,10 +66,22 @@ func TestTimestampLoopUsesPCRAsTheCommonLoopClock(t *testing.T) {
 		timestampTestPacket(0x100, 93600, 97200, 93600)...,
 	)
 	payload = append(payload, pesTimestampTestPacket(0x101, 90000)...)
-	payload = append(payload, pesTimestampTestPacket(0x101, 100800)...)
+	payload = append(payload, pesTimestampTestPacket(0x101, 93600)...)
 
 	if got := timestampCycleDuration(payload); got != 7200 {
 		t.Fatalf("cycle duration: got %d want PCR-derived 7200", got)
+	}
+}
+
+func TestTimestampCycleDurationKeepsFallbackLongerThanEveryTrack(t *testing.T) {
+	payload := append(
+		timestampTestPacket(0x100, 90000, 93600, 90000),
+		timestampTestPacket(0x100, 93600, 97200, 93600)...,
+	)
+	payload = append(payload, pesTimestampTestPacket(0x101, 90000)...)
+	payload = append(payload, pesTimestampTestPacket(0x101, 100800)...)
+	if got := timestampCycleDuration(payload); got != 10801 {
+		t.Fatalf("loop duration = %d, want enough to exceed the longest track span", got)
 	}
 }
 

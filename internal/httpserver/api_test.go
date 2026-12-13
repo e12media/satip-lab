@@ -576,7 +576,7 @@ func TestAPIAgentContextReturnsCodingAgentBootstrap(t *testing.T) {
 	if !agentDocsContain(got.Docs, "docs/compatibility/cross-implementation.md") {
 		t.Fatalf("docs should include cross-implementation validation guide: %+v", got.Docs)
 	}
-	for _, hint := range []string{"codex/", "container", "Open a PR", "PR review", "Re-run relevant tests", "Publish containers and merge only"} {
+	for _, hint := range []string{"codex/", "container", "Open a PR", "PR review", "Re-run relevant tests", "Publish containers and merge only", "frame spacing and A/V alignment"} {
 		if !containsStringWith(got.RecommendedChecks, hint) {
 			t.Fatalf("recommended checks should include %q workflow hint: %+v", hint, got.RecommendedChecks)
 		}

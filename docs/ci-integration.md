@@ -319,7 +319,8 @@ Extract the five SatStream handover clips and point the opt-in FFmpeg test to th
 `media` directory. It decodes video on five simultaneous sessions across three
 loop boundaries and checks for leaked sessions or tuners. The supplied clips
 contain AAC encoder padding. The wire test checks A/V alignment with a
-sample-aligned audio clock.
+sample-aligned audio clock. The three-wrap FFmpeg check requires all five
+original 300-frame clips and verifies their length with ffprobe.
 
 ```bash
 SATIP_LAB_HANDOVER_MEDIA_DIR=/path/to/handover/media \
@@ -327,9 +328,10 @@ SATIP_LAB_HANDOVER_MEDIA_DIR=/path/to/handover/media \
 ```
 
 Run the recovery fixture once in the normal suite or repeat it overnight. Each
-cycle starts a fresh simulator, probes normal playback, loss, jitter, and a
-blackhole, then checks recovery and session cleanup. The probe times RTP
-reception. Use the FFmpeg check for decoded frames.
+cycle starts a fresh simulator, zaps across the five default services under
+normal playback, loss, jitter, and a blackhole, then checks recovery and session
+cleanup. The probe reports the duration of each RTSP/RTP check. The FFmpeg test
+checks decoded frames.
 
 ```bash
 SATIP_LAB_TEST_ENDURANCE=8h \
