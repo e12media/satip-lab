@@ -44,6 +44,10 @@ func BuildDeviceDescriptionXML(locationURL string, tunerCount int, profile vendo
 	if strings.TrimSpace(device.ModelNumber) != "" {
 		modelNumber = fmt.Sprintf("    <modelNumber>%s</modelNumber>\n", xmlEscape(device.ModelNumber))
 	}
+	playlist := ""
+	if device.XSatipM3U != "" {
+		playlist = fmt.Sprintf("    <satip:X_SATIPM3U>%s</satip:X_SATIPM3U>\n", xmlEscape(device.XSatipM3U))
+	}
 	return fmt.Sprintf(`<?xml version="1.0"?>
 <root xmlns="urn:schemas-upnp-org:device-1-0" xmlns:satip="urn:ses-com:satip" configId="1">
   <specVersion>
@@ -58,10 +62,9 @@ func BuildDeviceDescriptionXML(locationURL string, tunerCount int, profile vendo
 %s    <UDN>%s</UDN>
     <presentationURL>%s</presentationURL>
     <satip:X_SATIPCAP>DVBS2-%d</satip:X_SATIPCAP>
-    <satip:X_SATIPM3U>%s</satip:X_SATIPM3U>
-  </device>
+%s  </device>
 </root>
-`, xmlEscape(device.FriendlyName), xmlEscape(device.Manufacturer), xmlEscape(device.ModelName), modelNumber, xmlEscape(device.UDN), xmlEscape(locationURL), tunerCount, xmlEscape(device.XSatipM3U))
+`, xmlEscape(device.FriendlyName), xmlEscape(device.Manufacturer), xmlEscape(device.ModelName), modelNumber, xmlEscape(device.UDN), xmlEscape(locationURL), tunerCount, playlist)
 }
 
 func xmlEscape(value string) string {

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/e12media/satip-lab/internal/config"
@@ -252,12 +253,18 @@ func (s *Server) handleSetupWithState(conn net.Conn, req request, cseq string, s
 	s.sessionMu.Unlock()
 
 	transport := parseTransport(req.headers["transport"])
+	if (s.cfg.Transport == "udp" && transport.mode != transportUDP) || (s.cfg.Transport == "tcp" && transport.mode != transportInterleaved) {
+		return buildResponse(cseq, "461 Unsupported Transport", nil)
+	}
+	if s.cfg.Strict() && !transport.validUnicast(req.headers["transport"]) {
+		return buildResponse(cseq, "461 Unsupported Transport", nil)
+	}
 	if transport.invalid {
 		return buildResponse(cseq, "461 Unsupported Transport", []string{"Reason: invalid interleaved channel"})
 	}
 	remote := conn.RemoteAddr().(*net.TCPAddr)
 	rawQuery := tuningQueryFromURI(req.uri)
-	setup, err := s.lab.Setup(sessionID, rawQuery, remote.IP.String())
+	setup, err := s.lab.SetupReceiver(sessionID, rawQuery, remote.IP.String(), s.cfg.Strict())
 	if err != nil {
 		switch err {
 		case lab.ErrNoTunerAvailable:
@@ -347,6 +354,13 @@ func (s *Server) handlePlayWithState(req request, cseq string, state *connection
 	setup, err := s.lab.Play(sessionID)
 	if err != nil {
 		return buildResponse(cseq, "454 Session Not Found", nil)
+	}
+	if s.cfg.Strict() {
+		// Apply PLAY updates without restarting the RTP sequence or time base.
+		sess.setPIDs(setup.Session)
+		if sess.streamingActive() {
+			return buildResponse(cseq, "200 OK", s.sessionHeaders(sessionID))
+		}
 	}
 	profile := ts.ServiceProfile{
 		ID:        setup.Service.ID,
@@ -722,6 +736,7 @@ func (s *Server) stopAndDeleteSession(sessionID string) {
 }
 
 type session struct {
+	pids          atomic.Pointer[pidSet]
 	id            string
 	clientIP      net.IP
 	clientRTPPort int
@@ -834,7 +849,7 @@ func (s *session) startUDPStreamingLocked(payloadProvider streamPayloadProvider,
 					continue
 				}
 				payload := payloadProvider()
-				chunk := loop.Next(payload.key, payload.data, payload.preserveContinuityErrors)
+				chunk := s.pids.Load().filter(loop.Next(payload.key, payload.data, payload.preserveContinuityErrors))
 				if len(chunk) > 0 {
 					packetNumber++
 					behaviorPacketNumber++
@@ -911,7 +926,7 @@ func (s *session) startInterleavedStreamingLocked(payloadProvider streamPayloadP
 					continue
 				}
 				payload := payloadProvider()
-				chunk := loop.Next(payload.key, payload.data, payload.preserveContinuityErrors)
+				chunk := s.pids.Load().filter(loop.Next(payload.key, payload.data, payload.preserveContinuityErrors))
 				if len(chunk) > 0 {
 					packetNumber++
 					behaviorPacketNumber++
@@ -1158,6 +1173,20 @@ func parseTransport(header string) transportSpec {
 		spec.destinationIP = net.ParseIP(strings.TrimSpace(m[1]))
 	}
 	return spec
+}
+
+func (t transportSpec) validUnicast(header string) bool {
+	header = strings.ToLower(header)
+	if strings.Contains(header, ",") || strings.Contains(header, "multicast") {
+		return false
+	}
+	protocol, _, _ := strings.Cut(header, ";")
+	if t.mode == transportInterleaved {
+		return protocol == "rtp/avp/tcp" && t.rtpChannel != t.rtcpChannel
+	}
+	return (protocol == "rtp/avp" || protocol == "rtp/avp/udp") &&
+		clientPortPattern.MatchString(header) && t.rtpPort > 0 && t.rtpPort <= 65535 &&
+		t.rtcpPort > 0 && t.rtcpPort <= 65535 && t.rtpPort != t.rtcpPort
 }
 
 func (t transportSpec) destination(remoteIP net.IP) net.IP {

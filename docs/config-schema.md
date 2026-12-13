@@ -1,6 +1,6 @@
 # Configuration Schema
 
-Schema version: **2.3**
+Schema version: **2.4**
 
 This is the stable v1 configuration contract for `satip-lab`. The same custom schema document is available at runtime as JSON from `GET /api/config/schema`; it is not a JSON Schema draft document.
 
@@ -19,6 +19,10 @@ This is the stable v1 configuration contract for `satip-lab`. The same custom sc
 | `SATIP_LAB_TS_PATH` | empty | string | Optional MPEG-TS file to loop for all services; empty uses generated TS. |
 | `SATIP_LAB_DVB_LOGOS` | empty | string | Inline SDT icons. Use `generated` for test patterns or a directory of compact PNG files. |
 | `SATIP_LAB_MEDIA_DIR` | empty | string | Optional directory of per-service MPEG-TS loops named `<service-id>.ts`; missing files fall back to generated TS. |
+| `SATIP_LAB_RECEIVER_MODE` | `lab` | string | `strict` restricts HTTP paths and enforces TS PID filtering. `bare` also removes playlists. |
+| `SATIP_LAB_TRANSPORT` | `both` | string | Accept both transports or only `tcp` or `udp`. |
+| `SATIP_LAB_CONTROL_PORT` | `0` | integer | Optional distinct loopback port for lab controls in strict or bare mode. |
+| `SATIP_LAB_MEDIA_EIT` | `false` | boolean | Insert EIT into compatible per-service file loops. |
 | `SATIP_LAB_SAMPLE_PROFILE` | `synthetic` | string | Built-in service sample profile used when `SATIP_LAB_TS_PATH` is empty. Values: `synthetic`, `h264_aac_short`, `h264_silent`. |
 | `SATIP_LAB_PROFILE` | `generic-satip-1.2` | string | Compatibility profile for SSDP, device XML path/metadata, M3U, and RTSP behavior. Values: `generic-satip-1.2`, `spec`, `minisatip`, `tvheadend`, `triax-tss400`, `telestar-digibit-r1`, `kathrein-exip`, `digital-devices-octopus-net`. |
 | `SATIP_LAB_VENDOR_PROFILE` | `spec` | string | RTSP behavior profile selector alias. `SATIP_LAB_PROFILE` is preferred. |

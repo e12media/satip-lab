@@ -17,6 +17,7 @@ const (
 )
 
 type Source struct {
+	MediaEIT       bool
 	Path           string
 	MediaDir       string
 	DVBLogos       string
@@ -44,7 +45,11 @@ func (s *Source) LoadServicePayloadWithOptions(profile ServiceProfile, eit EITOp
 	if media, ok, err := s.loadMediaDirPayload(profile); err != nil {
 		return nil, err
 	} else if ok {
-		return s.withServiceIcon(media, profile, false), nil
+		media = s.withServiceIcon(media, profile, false)
+		if s.MediaEIT && !eit.Suppress {
+			insertMediaEIT(media, profile, eit)
+		}
+		return media, nil
 	}
 	if sampleName, ok := s.sampleAssetName(profile); ok {
 		sample, err := os.ReadFile(filepath.Join(s.sampleAssetDir(), sampleName))

@@ -227,3 +227,10 @@ trace-backed or owned-hardware evidence is available.
 - Recording or timeshift.
 - Authentication and user management.
 - Replacing TVHeadend, minisatip, or real hardware validation.
+
+## Receiver compatibility tests
+
+- [x] Isolated receiver HTTP surface with optional loopback controls and no-playlist mode.
+- [x] Selectable TCP/UDP policy and per-session transport packet filtering on SETUP and PLAY.
+- [x] [Broadcast-style fixtures](supported-profile.md#broadcast-fixtures) with optional EIT in per-service clips.
+- [ ] Compare against consented, sanitized device traces before promoting vendor-specific behavior.

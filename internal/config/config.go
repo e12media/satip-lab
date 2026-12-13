@@ -10,7 +10,7 @@ import (
 )
 
 const SatIPSearchTarget = "urn:ses-com:device:SatIPServer:1"
-const SchemaVersion = "2.3"
+const SchemaVersion = "2.4"
 
 type Scenario int
 
@@ -20,6 +20,10 @@ const (
 )
 
 type Config struct {
+	MediaEIT            bool
+	ReceiverMode        string
+	Transport           string
+	ControlPort         int
 	BindAddress         string
 	PublicHost          string
 	HTTPPort            int
@@ -69,6 +73,10 @@ func Schema() SchemaDocument {
 			{Name: "SATIP_LAB_TOPOLOGY", Default: "", Type: "string", Description: "Optional YAML topology fixture path for deterministic multi-device client tests."},
 			{Name: "SATIP_LAB_TS_PATH", Default: "", Type: "string", Description: "Optional MPEG-TS file to loop for all services; empty uses generated TS."},
 			{Name: "SATIP_LAB_MEDIA_DIR", Default: "", Type: "string", Description: "Optional directory of per-service MPEG-TS loops named <service-id>.ts; missing files fall back to generated TS."},
+			{Name: "SATIP_LAB_MEDIA_EIT", Default: "false", Type: "boolean", Description: "Insert generated EIT into compatible per-service file loops."},
+			{Name: "SATIP_LAB_RECEIVER_MODE", Default: "lab", Type: "string", Enum: []string{"lab", "strict", "bare"}, Description: "strict serves advertised paths only and filters media PIDs. bare also omits M3U."},
+			{Name: "SATIP_LAB_TRANSPORT", Default: "both", Type: "string", Enum: []string{"both", "udp", "tcp"}, Description: "Allowed RTP transports. Unsupported SETUP returns 461."},
+			{Name: "SATIP_LAB_CONTROL_PORT", Default: "0", Type: "integer", Description: "Optional loopback HTTP port for the lab API in strict and bare modes."},
 			{Name: "SATIP_LAB_DVB_LOGOS", Default: "", Type: "string", Description: "SDT icons: empty disables, generated creates test patterns, or set a PNG directory."},
 			{Name: "SATIP_LAB_SAMPLE_PROFILE", Default: "synthetic", Type: "string", Description: "Built-in service sample profile used when SATIP_LAB_TS_PATH is empty.", Enum: []string{"synthetic", "h264_aac_short", "h264_silent"}},
 			{Name: "SATIP_LAB_PROFILE", Default: vendorprofile.NameGeneric, Type: "string", Description: "Compatibility profile for SSDP, device XML path/metadata, M3U, and RTSP behavior.", Enum: vendorprofile.Names()},
@@ -81,6 +89,10 @@ func Schema() SchemaDocument {
 
 func FromEnvironment() Config {
 	return Config{
+		MediaEIT:            envOr("SATIP_LAB_MEDIA_EIT", "false") == "true",
+		ReceiverMode:        envOr("SATIP_LAB_RECEIVER_MODE", "lab"),
+		Transport:           envOr("SATIP_LAB_TRANSPORT", "both"),
+		ControlPort:         envInt("SATIP_LAB_CONTROL_PORT", 0),
 		BindAddress:         envOr("SATIP_LAB_BIND", "0.0.0.0"),
 		PublicHost:          envOr("SATIP_LAB_PUBLIC_HOST", "127.0.0.1"),
 		HTTPPort:            envInt("SATIP_LAB_HTTP_PORT", 8875),
@@ -102,6 +114,25 @@ func FromEnvironment() Config {
 	}
 }
 
+func (c Config) Strict() bool { return c.ReceiverMode == "strict" || c.ReceiverMode == "bare" }
+
+func (c Config) ValidateReceiver() error {
+	switch c.ReceiverMode {
+	case "", "lab", "strict", "bare":
+	default:
+		return fmt.Errorf("unknown receiver mode %q", c.ReceiverMode)
+	}
+	switch c.Transport {
+	case "", "both", "tcp", "udp":
+	default:
+		return fmt.Errorf("unknown RTP transport %q", c.Transport)
+	}
+	if c.ControlPort < 0 || c.ControlPort > 65535 || c.ControlPort != 0 && (!c.Strict() || c.ControlPort == c.HTTPPort || c.ControlPort == c.RTSPPort) {
+		return fmt.Errorf("use a distinct control port in strict or bare mode")
+	}
+	return nil
+}
+
 func (c Config) HTTPBaseURL() string {
 	return fmt.Sprintf("http://%s:%d", c.PublicHost, c.EffectivePublicHTTPPort())
 }
@@ -115,6 +146,9 @@ func (c Config) PresentationURL() string {
 }
 
 func (c Config) M3UURL() string {
+	if c.ReceiverMode == "bare" {
+		return ""
+	}
 	return c.HTTPBaseURL() + c.CompatibilityProfile().Device.XSatipM3U
 }
 

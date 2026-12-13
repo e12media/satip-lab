@@ -77,6 +77,9 @@ type AgentContextDoc struct {
 
 func buildAgentContext(cfg config.Config, manager *lab.Manager) AgentContext {
 	httpBaseURL := cfg.HTTPBaseURL()
+	if cfg.Strict() && cfg.ControlPort != 0 {
+		httpBaseURL = fmt.Sprintf("http://127.0.0.1:%d", cfg.ControlPort)
+	}
 	rtspBaseURL := fmt.Sprintf("rtsp://%s:%d/", cfg.PublicHost, cfg.EffectivePublicRTSPPort())
 	catalog := manager.Catalog()
 	status := manager.Status()
@@ -104,7 +107,7 @@ func buildAgentContext(cfg config.Config, manager *lab.Manager) AgentContext {
 	return AgentContext{
 		Version: AgentContextVersion,
 		URLs: AgentContextURLs{
-			HTTPBaseURL:  httpBaseURL,
+			HTTPBaseURL:  cfg.HTTPBaseURL(),
 			RTSPBaseURL:  rtspBaseURL,
 			DeviceXML:    cfg.DeviceDescriptionURL(),
 			M3U:          cfg.M3UURL(),
@@ -130,6 +133,7 @@ func buildAgentContext(cfg config.Config, manager *lab.Manager) AgentContext {
 			SampleRTSP:    sampleRTSP,
 		},
 		Features: map[string]bool{
+			"media_eit":              cfg.MediaEIT,
 			"custom_catalogs":        true,
 			"compatibility_evidence": true,
 			"compatibility_profiles": true,
@@ -146,7 +150,12 @@ func buildAgentContext(cfg config.Config, manager *lab.Manager) AgentContext {
 			"playback_diagnostics":   true,
 			"playback_observability": true,
 			"rtcp_app_status":        true,
-			"rtsp_interleaved_tcp":   true,
+			"rtsp_interleaved_tcp":   cfg.Transport != "udp",
+			"rtp_udp":                cfg.Transport != "tcp",
+			"strict_receiver":        cfg.Strict(),
+			"receiver_m3u":           cfg.ReceiverMode != "bare",
+			"receiver_xmltv":         !cfg.Strict(),
+			"pid_filtering":          cfg.Strict(),
 			"rtsp_rtp_smoke":         true,
 			"runtime_scenarios":      true,
 			"scenario_timelines":     true,

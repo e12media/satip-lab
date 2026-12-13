@@ -39,3 +39,5 @@ observed packet rate after first RTP, continuity-error state, optional exact
 continuity-error count, and intentional impairment flags.
 
 Changing or removing an endpoint, method, model name, or field requires a schema version update.
+
+The agent context's open feature map also reports [receiver capabilities](api.md#optional-control-listener). In bare mode the M3U URL is the empty string.

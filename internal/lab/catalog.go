@@ -94,6 +94,10 @@ func (c Catalog) MuxByID(id string) (Mux, bool) {
 }
 
 func (c Catalog) MatchService(rawQuery string) (Service, Mux, error) {
+	return c.matchService(rawQuery, false)
+}
+
+func (c Catalog) matchService(rawQuery string, allowPMT bool) (Service, Mux, error) {
 	values, err := url.ParseQuery(rawQuery)
 	if err != nil {
 		return Service{}, Mux{}, ErrInvalidTune
@@ -112,7 +116,10 @@ func (c Catalog) MatchService(rawQuery string) (Service, Mux, error) {
 			strings.EqualFold(mux.Polarization, pol) &&
 			strings.EqualFold(mux.Delivery, msys) {
 			for _, svc := range c.Services {
-				if svc.MuxID == mux.ID && serviceMatchesPIDs(svc, values.Get("pids")) {
+				if svc.MuxID != mux.ID {
+					continue
+				}
+				if serviceMatchesPIDs(svc, values.Get("pids")) || (allowPMT && containsPMT(svc, values.Get("pids"))) {
 					return svc, mux, nil
 				}
 			}
@@ -174,6 +181,16 @@ func parseTuneInts(values url.Values) (int, int, int, error) {
 		return 0, 0, 0, err
 	}
 	return src, freq, sr, nil
+}
+
+// A PMT identifies the service on a shared mux even when A/V is excluded.
+func containsPMT(svc Service, raw string) bool {
+	for _, part := range strings.Split(raw, ",") {
+		if strings.TrimSpace(part) == strconv.Itoa(svc.PMTPID) {
+			return true
+		}
+	}
+	return false
 }
 
 func serviceMatchesPIDs(svc Service, raw string) bool {

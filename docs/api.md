@@ -404,3 +404,7 @@ simulator source.
 Clears sessions and tuner state, then records a `reset` event.
 
 This endpoint clears the lab model, active RTSP sessions, and active RTP senders owned by the simulator process. It does **not** change the active runtime scenario; use `POST /api/scenario` for that. The `tuner_wedged` fault is the exception: reset clears that wedged hardware state and restores `normal`.
+
+### Optional control listener
+
+In [strict or bare mode](supported-profile.md#receiver-modes), use the loopback control port for all lab endpoints. In agent context, `urls.http_base_url` and `urls.device_xml` identify the receiver. `urls.m3u` is empty in bare mode. Lab API URLs, XMLTV and `test_env.SATIP_TEST_HTTP_URL` point to the harness. Feature flags include `strict_receiver`, `receiver_m3u`, `receiver_xmltv`, `rtp_udp`, `rtsp_interleaved_tcp`, `pid_filtering` and `media_eit`. The latter reports configuration only.
