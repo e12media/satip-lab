@@ -122,6 +122,7 @@ class Evidence:
                     pmt = int.from_bytes(section[pos + 2:pos + 4], "big") & 8191
                     self.programs.add((version, sid, pmt))
             if is_pmt:
+                sid = int.from_bytes(section[3:5], "big")
                 pcr = int.from_bytes(section[8:10], "big") & 8191
                 pos = 12 + (int.from_bytes(section[10:12], "big") & 4095)
                 elementary = set()
@@ -129,7 +130,7 @@ class Evidence:
                     elementary.add(int.from_bytes(section[pos + 1:pos + 3], "big") & 8191)
                     pos += 5 + (int.from_bytes(section[pos + 3:pos + 5], "big") & 4095)
                 assert pos == length - 4, (pid, version)
-                self.elements.add((pid, version, pcr, frozenset(elementary)))
+                self.elements.add((pid, version, sid, pcr, frozenset(elementary)))
             if is_eit and section[6] == 0:
                 self.events.add((int.from_bytes(section[3:5], "big"), version, section[14:16]))
 
@@ -183,9 +184,9 @@ def verify(rtsp, control, phase_check):
             assert {(0, 0), (0, 1), (5100, 0), (5120, 1), (5200, 1)} <= full.versions, full.versions
             assert {(0, 1001, 5100), (0, 1003, 5200), (1, 1001, 5120), (1, 1003, 5200)} <= full.programs, full.programs
             assert {
-                (5100, 0, 5101, frozenset({5101, 5102, 5103})),
-                (5120, 1, 5111, frozenset({5111, 5112, 5113})),
-                (5200, 1, 5201, frozenset({5201, 5202})),
+                (5100, 0, 1001, 5101, frozenset({5101, 5102, 5103})),
+                (5120, 1, 1001, 5111, frozenset({5111, 5112, 5113})),
+                (5200, 1, 1003, 5201, frozenset({5201, 5202})),
             } <= full.elements, full.elements
             assert all(len({event for event in full.events if event[0] == sid}) > 1 for sid in (1001, 1003)), full.events
         try:
