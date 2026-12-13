@@ -132,3 +132,36 @@ func TestFileIconUsesOnlySDTAndStuffing(t *testing.T) {
 	}
 	unchanged()
 }
+
+func TestPreserveMultiSectionSDT(t *testing.T) {
+	p := ServiceProfile{ID: "one", Name: "One", ServiceID: 1001}
+	src := Source{DVBLogos: "generated"}
+	var data []byte
+	for i := 0; i < 2; i++ {
+		q := p
+		q.ServiceID += i
+		section := sdtSection(q, true)
+		section[6] = byte(i)
+		section[7] = 1
+		section = appendCRC(section[:len(section)-4])
+		data = append(data, syntheticPacket(17, true, byte(i), psiPayload(section))...)
+		data = append(data, syntheticNullTransport()...)
+	}
+	original := bytes.Clone(data)
+	if !bytes.Equal(src.withServiceIcon(data, p, false), original) {
+		t.Fatal("partially updated a multi-section SDT")
+	}
+}
+
+func TestOmitUnmodifiedDuplicateAtEndOfLoop(t *testing.T) {
+	p := ServiceProfile{ID: "one", Name: "One", ServiceID: 1001}
+	src := Source{DVBLogos: "generated"}
+	packet := syntheticPacket(17, true, 0, psiPayload(sdtSection(p, true)))
+	data := append(bytes.Clone(packet), syntheticNullTransport()...)
+	data = append(data, packet...)
+	got := src.withServiceIcon(data, p, false)
+	if PID(got[len(got)-188:]) != 8191 {
+		t.Fatal("stale SDT would replace the icon at each loop boundary")
+	}
+	readServiceIcon(t, got, p.ServiceID)
+}

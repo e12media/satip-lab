@@ -96,7 +96,7 @@ func iconPackets(packet []byte, sid int, descriptors []byte) [][]byte {
 	}
 	section := packet[5:]
 	n := 3 + int(binary.BigEndian.Uint16(section[1:])&4095)
-	if section[0] != 0x42 || section[5]&1 == 0 || n < 22 || n > len(section) || n+len(descriptors) > 1024 ||
+	if section[0] != 0x42 || section[5]&1 == 0 || section[6] != 0 || section[7] != 0 || n < 22 || n > len(section) || n+len(descriptors) > 1024 ||
 		int(binary.BigEndian.Uint16(section[11:])) != sid || int(binary.BigEndian.Uint16(section[14:])&4095) != n-20 ||
 		section[16] != 0x48 || int(section[17]) != n-22 || mpegCRC32(section[:n]) != 0 {
 		return nil
@@ -125,34 +125,56 @@ func (s *Source) withServiceIcon(data []byte, p ServiceProfile, synthetic bool) 
 	if len(icon) == 0 || len(data)%188 != 0 {
 		return data
 	}
-	desc := imageDescriptors(icon)
-	var counter byte
+	// Only handle repetitions of one identical SDT. Plan every replacement
+	// before touching data to avoid exposing two versions in the same loop.
+	var original []byte
+	var packets [][]byte
+	var repeats [][]int
+	complete := false
 	for i := 0; i < len(data); i += 188 {
 		packet := data[i : i+188]
-		if PID(packet) != 17 {
+		if packet[0] != 0x47 {
+			return data
+		}
+		switch PID(packet) {
+		case 17:
+			if original == nil {
+				packets = iconPackets(packet, p.ServiceID, imageDescriptors(icon))
+				if len(packets) == 0 {
+					return data
+				}
+				if synthetic {
+					return bytes.Join([][]byte{data[:i], bytes.Join(packets, nil), data[i+188:]}, nil)
+				}
+				original = packet[4:]
+			} else if packet[1] != 0x40 || packet[3]&0xf0 != 0x10 || !bytes.Equal(original, packet[4:]) {
+				return data
+			}
+			repeats = append(repeats, []int{i})
+		case 8191:
+			if len(repeats) == 0 {
+				continue
+			}
+			last := len(repeats) - 1
+			if len(repeats[last]) < len(packets) {
+				repeats[last] = append(repeats[last], i)
+			}
+		default:
 			continue
 		}
-		packets := iconPackets(packet, p.ServiceID, desc)
-		if len(packets) == 0 {
-			continue
+		if len(repeats) > 0 && len(repeats[len(repeats)-1]) == len(packets) {
+			complete = true
 		}
-		if synthetic {
-			// Generated transports have one SDT and no fixed media clock.
-			return bytes.Join([][]byte{data[:i], bytes.Join(packets, nil), data[i+188:]}, nil)
-		}
-		// File loops keep all timestamps and packet positions. Only use null
-		// packets before the next SDT. Never send half an icon.
-		slots := []int{i}
-		for j := i + 188; j < len(data) && len(slots) < len(packets); j += 188 {
-			next := data[j : j+188]
-			if next[0] != 0x47 || PID(next) == 17 {
-				break
-			}
-			if PID(next) == 8191 {
-				slots = append(slots, j)
-			}
-		}
-		if len(slots) != len(packets) {
+	}
+	if !complete {
+		return data
+	}
+	var counter byte
+	for _, slots := range repeats {
+		if len(slots) < len(packets) {
+			// Suppress the stale repetition when the final SDT has no
+			// room before the end of the clip. Keep all media in place.
+			copy(data[slots[0]:], syntheticPacket(8191, false, 0, nil))
 			continue
 		}
 		for k, offset := range slots {
@@ -160,7 +182,6 @@ func (s *Source) withServiceIcon(data []byte, p ServiceProfile, synthetic bool) 
 			counter++
 			copy(data[offset:], packets[k])
 		}
-		i = slots[len(slots)-1]
 	}
 	return data
 }
