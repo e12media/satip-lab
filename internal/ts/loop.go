@@ -28,9 +28,13 @@ func (l *TimestampLoop) Next(key string, payload []byte, preserveContinuityError
 	}
 	if l.rendered == nil || key != l.key {
 		l.key = key
+		var regularVideo bool
+		l.cycleDuration, regularVideo = timestampCycleTiming(payload)
 		l.payload = payload
-		l.cycleDuration = timestampCycleDuration(payload)
-		l.rendered = rewriteTimestamps(payload, l.timestampOffset)
+		if regularVideo {
+			l.payload = trimLoopAudioTail(payload, l.cycleDuration)
+		}
+		l.rendered = rewriteTimestamps(l.payload, l.timestampOffset)
 		if l.offset < 0 || l.offset >= len(l.rendered) {
 			l.offset = 0
 		}
@@ -70,6 +74,11 @@ type timestampTrackKey struct {
 type timestampVisitor func(pid uint16, kind byte, raw int64, encoded []byte, video bool)
 
 func timestampCycleDuration(payload []byte) int64 {
+	duration, _ := timestampCycleTiming(payload)
+	return duration
+}
+
+func timestampCycleTiming(payload []byte) (int64, bool) {
 	tracks := make(map[timestampTrackKey]*timestampTrack)
 	visitTransportTimestamps(payload, func(pid uint16, kind byte, raw int64, _ []byte, video bool) {
 		key := timestampTrackKey{pid: pid, kind: kind}
@@ -85,15 +94,15 @@ func timestampCycleDuration(payload []byte) int64 {
 	})
 
 	if duration := regularVideoDuration(tracks); duration > 0 {
-		return duration
+		return duration, true
 	}
 
 	for _, kind := range []byte{'R', 'D', 'P'} {
 		if duration := timestampDurationForKind(tracks, kind); duration > 0 {
-			return max(duration, minimumCycleDuration(tracks))
+			return max(duration, minimumCycleDuration(tracks)), false
 		}
 	}
-	return defaultTimestampStep
+	return defaultTimestampStep, false
 }
 
 func minimumCycleDuration(tracks map[timestampTrackKey]*timestampTrack) int64 {

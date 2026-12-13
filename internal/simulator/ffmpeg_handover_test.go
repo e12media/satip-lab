@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -75,10 +76,12 @@ func TestHandoverMixedTransportDecoding(t *testing.T) {
 		t.Fatalf("playlist contains %d streams, want %d", len(streams), len(transports))
 	}
 
-	// Each clip contains 300 frames at 25 fps. Decode past the third wrap.
-	// The supplied AAC has encoder padding, so the wire test covers A/V
-	// alignment using a sample-aligned audio clock.
+	// Each clip contains 300 frames at 25 fps. Decode both tracks past the
+	// third wrap. A frame limit avoids FFmpeg-version differences in how a
+	// wall-clock output limit rounds the initial A/V offset.
 	const wantFrames = 925
+	const minimumAudioSeconds = 36.9
+	audioFrame := regexp.MustCompile(`pts_time:\s*([0-9.e+-]+).*rate:\s*(\d+).*nb_samples:\s*(\d+)`)
 	t.Run("decoders", func(t *testing.T) {
 		for i, stream := range streams {
 			t.Run(strconv.Itoa(i+1)+"-"+transports[i], func(t *testing.T) {
@@ -86,18 +89,25 @@ func TestHandoverMixedTransportDecoding(t *testing.T) {
 				ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 				defer cancel()
 				cmd := exec.CommandContext(ctx, ffmpeg,
-					"-nostdin", "-hide_banner", "-v", "warning", "-xerror",
+					"-nostdin", "-hide_banner", "-v", "info", "-xerror",
 					"-rtsp_transport", transports[i], "-threads", "2", "-i", stream,
-					"-t", "37", "-map", "0:v:0", "-an", "-fps_mode", "passthrough",
+					"-frames:v", strconv.Itoa(wantFrames), "-map", "0:v:0", "-map", "0:a:0", "-fps_mode", "passthrough",
+					"-af", "ashowinfo",
 					"-progress", "pipe:1", "-f", "null", "-")
 				var output, warnings strings.Builder
 				cmd.Stdout, cmd.Stderr = &output, &warnings
 				if err := cmd.Run(); err != nil {
-					t.Fatalf("FFmpeg: %v\n%s", errors.Join(err, ctx.Err()), warnings.String())
+					log := warnings.String()
+					t.Fatalf("FFmpeg: %v\n%s", errors.Join(err, ctx.Err()), log[max(0, len(log)-5000):])
 				}
-				for _, message := range []string{"non-monoton", "out of order", "invalid audio pts", "continuity check failed", "bad cseq", "packet corrupt"} {
+				for _, message := range []string{"non-monoton", "non monoton", "out of order", "invalid audio pts", "continuity check failed", "bad cseq", "packet corrupt"} {
 					if strings.Contains(strings.ToLower(warnings.String()), message) {
-						t.Errorf("FFmpeg reported %q:\n%s", message, warnings.String())
+						for line := range strings.SplitSeq(warnings.String(), "\n") {
+							if strings.Contains(strings.ToLower(line), message) {
+								t.Errorf("FFmpeg: %s", line)
+								break
+							}
+						}
 					}
 				}
 				var frames int
@@ -113,6 +123,29 @@ func TestHandoverMixedTransportDecoding(t *testing.T) {
 				if frames != wantFrames {
 					t.Fatalf("decoded %d video frames, want %d", frames, wantFrames)
 				}
+				var audioDuration, audioEnd float64
+				for line := range strings.SplitSeq(warnings.String(), "\n") {
+					if !strings.Contains(line, "ashowinfo") {
+						continue
+					}
+					match := audioFrame.FindStringSubmatch(line)
+					if match == nil {
+						continue
+					}
+					pts, ptsErr := strconv.ParseFloat(match[1], 64)
+					rate, rateErr := strconv.Atoi(match[2])
+					samples, countErr := strconv.Atoi(match[3])
+					if ptsErr != nil || rateErr != nil || countErr != nil || rate <= 0 || samples <= 0 {
+						t.Fatalf("invalid FFmpeg audio frame: %s", line)
+					}
+					duration := float64(samples) / float64(rate)
+					audioDuration += duration
+					audioEnd = max(audioEnd, pts+duration)
+				}
+				if audioDuration < minimumAudioSeconds || audioEnd < minimumAudioSeconds {
+					t.Fatalf("decoded %.3fs of audio through PTS %.3fs; want at least %.1fs", audioDuration, audioEnd, minimumAudioSeconds)
+				}
+				t.Logf("decoded %d video frames and %.3fs of audio across three wraps", frames, audioDuration)
 			})
 		}
 	})

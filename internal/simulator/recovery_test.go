@@ -52,7 +52,7 @@ func TestPlaybackRecovery(t *testing.T) {
 				})
 				if name == "rtp_blackhole" {
 					var op *net.OpError
-					if !errors.As(err, &op) || op.Net != "udp" || !op.Timeout() {
+					if !errors.As(err, &op) || op.Op != "read" || !strings.HasPrefix(op.Net, "udp") || !op.Timeout() {
 						t.Fatalf("blackhole must fail at RTP reception, got %v", err)
 					}
 					// The UDP probe lost its control connection before sending

@@ -33,11 +33,39 @@ func (s *Server) Start() error {
 	stop := make(chan struct{})
 	s.conn, s.stopCh = conn, stop
 	go s.readLoop(conn)
-	if err := ipv4.NewPacketConn(conn).JoinGroup(nil, mcast); err != nil {
+	packet := ipv4.NewPacketConn(conn)
+	if err := joinMulticastGroup(packet, mcast); err != nil {
 		return fmt.Errorf("join SSDP multicast group (unicast remains available): %w", err)
 	}
 	go s.notifyLoop(conn, mcast, stop)
 	return nil
+}
+
+func joinMulticastGroup(conn *ipv4.PacketConn, group *net.UDPAddr) error {
+	defaultErr := conn.JoinGroup(nil, group)
+	if defaultErr == nil {
+		return nil
+	}
+	// Some systems cannot resolve a default multicast interface even when a
+	// usable IPv4 interface exists. Try explicit memberships in that case.
+	interfaces, err := net.Interfaces()
+	if err != nil {
+		return defaultErr
+	}
+	joined := false
+	for i := range interfaces {
+		iface := &interfaces[i]
+		if iface.Flags&(net.FlagUp|net.FlagMulticast) != net.FlagUp|net.FlagMulticast {
+			continue
+		}
+		if conn.JoinGroup(iface, group) == nil {
+			joined = true
+		}
+	}
+	if joined {
+		return nil
+	}
+	return defaultErr
 }
 
 func (s *Server) Stop() {

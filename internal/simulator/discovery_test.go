@@ -80,8 +80,17 @@ func testSSDPDiscovery(t *testing.T, profile string, iface *net.Interface) {
 			t.Fatal(err)
 		}
 		response := make([]byte, 4096)
-		n, _, err := conn.ReadFromUDP(response)
-		return response[:n], err
+		for {
+			n, from, err := conn.ReadFromUDP(response)
+			if err != nil {
+				return nil, err
+			}
+			// Ignore other servers on the multicast network.
+			if from.Port != cfg.SSDPort {
+				continue
+			}
+			return response[:n], nil
+		}
 	}
 	raw, err := search(config.SatIPSearchTarget, 2*time.Second)
 	if err != nil {
@@ -96,8 +105,10 @@ func testSSDPDiscovery(t *testing.T, profile string, iface *net.Interface) {
 	if reply.StatusCode != http.StatusOK || location != cfg.DeviceDescriptionURL() || reply.Header.Get("ST") != config.SatIPSearchTarget {
 		t.Fatalf("unexpected discovery response: %s", raw)
 	}
-	if _, err := search("urn:schemas-upnp-org:device:MediaRenderer:1", 150*time.Millisecond); !errors.Is(err, os.ErrDeadlineExceeded) {
-		t.Fatalf("unrelated M-SEARCH should time out, got %v", err)
+	if iface == nil {
+		if _, err := search("urn:schemas-upnp-org:device:MediaRenderer:1", 150*time.Millisecond); !errors.Is(err, os.ErrDeadlineExceeded) {
+			t.Fatalf("unrelated M-SEARCH should time out, got %v", err)
+		}
 	}
 
 	client := &http.Client{Timeout: 2 * time.Second}

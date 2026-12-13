@@ -316,11 +316,11 @@ SATIP_LAB_TEST_MULTICAST_INTERFACE=eth0 go test ./internal/simulator -run '^Test
 ```
 
 Extract the five SatStream handover clips and point the opt-in FFmpeg test to the
-`media` directory. It decodes video on five simultaneous sessions across three
-loop boundaries and checks for leaked sessions or tuners. The supplied clips
-contain AAC encoder padding. The wire test checks A/V alignment with a
-sample-aligned audio clock. The three-wrap FFmpeg check requires all five
-original 300-frame clips and verifies their length with ffprobe.
+`media` directory. It decodes video and AAC on five simultaneous sessions across
+three loop boundaries and checks for timestamp warnings and leaked sessions or
+tuners. The wire test checks exact A/V alignment with a sample-aligned audio
+clock. The FFmpeg check requires all five original 300-frame clips and verifies
+their length with ffprobe.
 
 ```bash
 SATIP_LAB_HANDOVER_MEDIA_DIR=/path/to/handover/media \

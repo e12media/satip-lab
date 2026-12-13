@@ -16,9 +16,9 @@ import (
 )
 
 type sanitizedRTSPStep struct {
-	Method    string `json:"method"`
-	Status    int    `json:"status"`
-	Headers   []string `json:"headers,omitempty"`
+	Method  string   `json:"method"`
+	Status  int      `json:"status"`
+	Headers []string `json:"headers,omitempty"`
 }
 
 func TestSanitizedRTSPTranscript(t *testing.T) {

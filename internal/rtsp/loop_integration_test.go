@@ -20,7 +20,8 @@ import (
 func TestFileLoopCadenceOverRTSP(t *testing.T) {
 	const frames = 300
 	const step = 3600
-	const audioStep = 1920
+	// A 32 kHz AAC track fits exactly 375 access units in this 12-second loop.
+	const audioStep = 90000 * 1024 / 32000
 	const audioFrames = frames * step / audioStep
 	const frameStart = 127920
 	const audioStart = 126000
