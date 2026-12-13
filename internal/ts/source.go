@@ -19,6 +19,7 @@ const (
 type Source struct {
 	Path           string
 	MediaDir       string
+	DVBLogos       string
 	SampleProfile  string
 	SampleAssetDir string
 }
@@ -43,12 +44,16 @@ func (s *Source) LoadServicePayloadWithOptions(profile ServiceProfile, eit EITOp
 	if media, ok, err := s.loadMediaDirPayload(profile); err != nil {
 		return nil, err
 	} else if ok {
-		return media, nil
+		return s.withServiceIcon(media, profile, false), nil
 	}
 	if sampleName, ok := s.sampleAssetName(profile); ok {
-		return os.ReadFile(filepath.Join(s.sampleAssetDir(), sampleName))
+		sample, err := os.ReadFile(filepath.Join(s.sampleAssetDir(), sampleName))
+		if err != nil {
+			return nil, err
+		}
+		return s.withServiceIcon(sample, profile, false), nil
 	}
-	return SyntheticServiceTransportWithOptions(profile, eit), nil
+	return s.withServiceIcon(SyntheticServiceTransportWithOptions(profile, eit), profile, true), nil
 }
 
 func (s *Source) loadMediaDirPayload(profile ServiceProfile) ([]byte, bool, error) {

@@ -254,3 +254,7 @@ At minimum, check and update:
 - Agent context tests in `internal/httpserver/api_test.go`.
 - `docs/agents/README.md` and agent-specific files when workflows change.
 - `docs/api.md`, `docs/api-schema.md`, `docs/supported-profile.md`, and `docs/agent-playbook.md` when their contracts change.
+
+## Inline service icons
+
+Set `SATIP_LAB_DVB_LOGOS=generated` with `SATIP_LAB_SAMPLE_PROFILE=synthetic` for repeatable test PNGs. Use `fixtures/astra-19.2e-dach.yaml` for 25 services. Check `features.dvb_service_icons` in the agent context. This flag indicates configuration, not the availability of every image. Tune with PID 17, reassemble the matching SDT actual entry and compare the decoded icon before and after a service switch. The standard playlist and XMLTV remain free of logo URLs. For custom artwork and media limits see [the supported profile](../supported-profile.md#inline-service-icons).
