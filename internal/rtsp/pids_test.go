@@ -18,7 +18,7 @@ func TestStrictTransportAndPIDs(t *testing.T) {
 	const udp = "RTP/AVP;unicast;client_port=4000-4001"
 	const tcp = "RTP/AVP/TCP;unicast;interleaved=0-1"
 	const uri = "rtsp://127.0.0.1/?src=1&freq=11494&pol=h&msys=dvbs2&sr=22000&pids=0,5200"
-	for _, tc := range []struct{ mode, offer string }{{"tcp", udp}, {"udp", tcp}, {"both", ""}, {"udp", "RTP/AVP;multicast;client_port=4000-4001"}, {"udp", "unknown;client_port=4100-4101"}, {"both", "RTP/AVP;unicast;client_port=1-66000"}} {
+	for _, tc := range []struct{ mode, offer string }{{"tcp", udp}, {"udp", tcp}, {"udp", udp + ";destination=239.1.1.1"}, {"udp", udp + ";destination=0.0.0.0"}, {"udp", udp + ";destination=malformed"}, {"tcp", tcp + "junk"}, {"tcp", "RTP/AVP/TCP;unicast;interleaved=bad"}, {"udp", udp + "9x"}, {"udp", udp + ";client_port=4544-4545"}, {"both", ""}, {"udp", "RTP/AVP;multicast;client_port=4000-4001"}, {"udp", "unknown;client_port=4100-4101"}, {"both", "RTP/AVP;unicast;client_port=1-66000"}} {
 		server := NewServer(config.Config{ReceiverMode: "strict", Transport: tc.mode, TunerCount: 1}, &ts.Source{}, nil)
 		reply := server.handleSetup(conn, request{uri: uri, headers: map[string]string{"transport": tc.offer}}, "7")
 		if !strings.Contains(reply, "461 Unsupported Transport") || !strings.Contains(reply, "CSeq: 7") || len(server.lab.Status().Sessions) != 0 {

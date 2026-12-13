@@ -256,13 +256,13 @@ func (s *Server) handleSetupWithState(conn net.Conn, req request, cseq string, s
 	if (s.cfg.Transport == "udp" && transport.mode != transportUDP) || (s.cfg.Transport == "tcp" && transport.mode != transportInterleaved) {
 		return buildResponse(cseq, "461 Unsupported Transport", nil)
 	}
-	if s.cfg.Strict() && !transport.validUnicast(req.headers["transport"]) {
+	remote := conn.RemoteAddr().(*net.TCPAddr)
+	if s.cfg.Strict() && !transport.validUnicast(req.headers["transport"], remote.IP) {
 		return buildResponse(cseq, "461 Unsupported Transport", nil)
 	}
 	if transport.invalid {
 		return buildResponse(cseq, "461 Unsupported Transport", []string{"Reason: invalid interleaved channel"})
 	}
-	remote := conn.RemoteAddr().(*net.TCPAddr)
 	rawQuery := tuningQueryFromURI(req.uri)
 	setup, err := s.lab.SetupReceiver(sessionID, rawQuery, remote.IP.String(), s.cfg.Strict())
 	if err != nil {
@@ -323,12 +323,16 @@ func (s *Server) handleSetupWithState(conn net.Conn, req request, cseq string, s
 		})
 	}
 
+	ports := ";server_port=5000-5001"
+	if s.cfg.Strict() {
+		ports = ""
+	}
 	return buildResponse(cseq, "200 OK", []string{
 		s.setupSessionHeader(sessionID),
 		fmt.Sprintf(
-			"%s: RTP/AVP;unicast;destination=%s;source=%s;client_port=%d-%d;server_port=5000-5001",
+			"%s: RTP/AVP;unicast;destination=%s;source=%s;client_port=%d-%d%s",
 			s.vendorProfile.TransportHeader,
-			sess.clientIP.String(), s.cfg.PublicHost, transport.rtpPort, transport.rtcpPort,
+			sess.clientIP.String(), s.cfg.PublicHost, transport.rtpPort, transport.rtcpPort, ports,
 		),
 	})
 }
@@ -1175,18 +1179,36 @@ func parseTransport(header string) transportSpec {
 	return spec
 }
 
-func (t transportSpec) validUnicast(header string) bool {
-	header = strings.ToLower(header)
-	if strings.Contains(header, ",") || strings.Contains(header, "multicast") {
+// The permissive parser is retained for existing lab clients. In receiver
+// modes accept one unicast target, with no duplicate or partial fields.
+func (t transportSpec) validUnicast(header string, peer net.IP) bool {
+	fields := strings.Split(strings.ToLower(header), ";")
+	required := fmt.Sprintf("client_port=%d-%d", t.rtpPort, t.rtcpPort)
+	if t.mode == transportInterleaved {
+		if fields[0] != "rtp/avp/tcp" || t.rtpChannel == t.rtcpChannel {
+			return false
+		}
+		required = fmt.Sprintf("interleaved=%d-%d", t.rtpChannel, t.rtcpChannel)
+	} else if (fields[0] != "rtp/avp" && fields[0] != "rtp/avp/udp") || t.rtpPort < 1 || t.rtpPort > 65535 || t.rtcpPort < 1 || t.rtcpPort > 65535 || t.rtpPort == t.rtcpPort {
 		return false
 	}
-	protocol, _, _ := strings.Cut(header, ";")
-	if t.mode == transportInterleaved {
-		return protocol == "rtp/avp/tcp" && t.rtpChannel != t.rtcpChannel
+	seen := make(map[string]bool)
+	for _, raw := range fields[1:] {
+		field := strings.TrimSpace(raw)
+		name, value, _ := strings.Cut(field, "=")
+		if seen[name] {
+			return false
+		}
+		seen[name] = true
+		switch field {
+		case "unicast", required, "mode=play", `mode="play"`:
+		default:
+			if name != "destination" || !peer.Equal(net.ParseIP(value)) {
+				return false
+			}
+		}
 	}
-	return (protocol == "rtp/avp" || protocol == "rtp/avp/udp") &&
-		clientPortPattern.MatchString(header) && t.rtpPort > 0 && t.rtpPort <= 65535 &&
-		t.rtcpPort > 0 && t.rtcpPort <= 65535 && t.rtpPort != t.rtcpPort
+	return seen["interleaved"] || seen["client_port"]
 }
 
 func (t transportSpec) destination(remoteIP net.IP) net.IP {

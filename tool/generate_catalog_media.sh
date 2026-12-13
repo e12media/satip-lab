@@ -50,13 +50,13 @@ for profile in "${profiles[@]}"; do
       # Keep the 1080i test pattern within the fixed lab bitrate.
       pattern=testsrc
       video_opts+=(-vf tinterlace=mode=interleave_top -flags +ilme+ildct -x264-params tff=1)
-      audio_opts=(-c:a ac3 -ar 48000 -b:a 128k)
+      audio_opts=(-af "asetpts=PTS+256" -c:a ac3 -ar 48000 -b:a 128k)
       ;;
     sd-mp2)
       size=720x576
       pattern=testsrc
       video_opts=(-c:v mpeg2video -pix_fmt yuv420p -g 12 -bf 0 -b:v 530k -maxrate 660k -bufsize 410k -qmax 31)
-      audio_opts=(-c:a mp2 -b:a 128k -ar 48000)
+      audio_opts=(-af "asetpts=PTS+481" -c:a mp2 -b:a 128k -ar 48000)
       ;;
     interlaced)
       size=720x576

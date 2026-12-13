@@ -156,7 +156,7 @@ func buildAgentContext(cfg config.Config, manager *lab.Manager) AgentContext {
 			"receiver_m3u":           cfg.ReceiverMode != "bare",
 			"receiver_xmltv":         !cfg.Strict(),
 			"pid_filtering":          cfg.Strict(),
-			"rtsp_rtp_smoke":         true,
+			"rtsp_rtp_smoke":         cfg.Transport != "tcp" && !cfg.Strict(),
 			"runtime_scenarios":      true,
 			"scenario_timelines":     true,
 		},
