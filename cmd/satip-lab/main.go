@@ -24,6 +24,7 @@ func main() {
 	ssdpPort := flag.Int("ssdp-port", defaults.SSDPort, "SSDP UDP port (0 disables)")
 	catalogPath := flag.String("catalog", defaults.CatalogPath, "YAML channel catalog path")
 	tsPath := flag.String("ts-path", defaults.TransportStreamPath, "MPEG-TS file looped for RTP")
+	logos := flag.String("dvb-logos", defaults.DVBLogos, "SDT icons: generated, PNG directory, or empty to disable")
 	mediaDir := flag.String("media-dir", defaults.MediaDir, "directory of per-service MPEG-TS loops named <service-id>.ts")
 	sampleProfile := flag.String("sample-profile", defaults.SampleProfile, "sample profile: synthetic, h264_aac_short, or h264_silent")
 	profile := flag.String("profile", defaults.Profile, "compatibility profile for SSDP, device XML, M3U, and RTSP")
@@ -58,6 +59,7 @@ func main() {
 		CatalogPath:         *catalogPath,
 		TransportStreamPath: *tsPath,
 		MediaDir:            *mediaDir,
+		DVBLogos:            *logos,
 		SampleProfile:       *sampleProfile,
 		Profile:             activeProfile,
 		VendorProfile:       *vendorProfile,

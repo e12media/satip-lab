@@ -260,3 +260,11 @@ Designed for SAT>IP client tests such as:
 - Lab observability (`GET /api/status`, `/api/tuners`, `/api/events`)
 
 **Not** a substitute for validation against real SAT>IP hardware or full servers such as minisatip.
+
+## Inline service icons
+
+Set `SATIP_LAB_DVB_LOGOS` or `--dvb-logos` to `generated` for deterministic, per-service test patterns or a directory of operator-provided `<service-id>.png` files. Mount the directory read-only when using Docker. The default is off. No broadcaster artwork is bundled. Missing or invalid files leave the service unchanged. Use PNGs up to 256 × 256 pixels and 880 bytes to fit even long generated service names. The complete SDT including descriptors and CRC must fit in 1024 bytes.
+
+The Lab emits inline PNGs in the SDT actual service descriptor loop on PID 17 using [EN 300 468 §6.4.7](https://www.etsi.org/deliver/etsi_en/300400_300499/300468/01.17.01_60/en_300468v011701p.pdf#page=115), tag 0x7f, extension 0, icon ID 1. Clients must assemble multiple TS packets and numbered descriptors. No changes are made to M3U or XMLTV.
+
+Generated transports support the full catalog. For per-service media or a bundled sample the Lab only extends a matching single-service, single-packet, single-section SDT with one service descriptor and identical repetitions. At least one repetition must have enough null packets for a complete icon. If it does, repetitions without enough space become stuffing to avoid mixing SDT versions. Timing, packet positions, video, audio and other PIDs are preserved. Incompatible sections and the global `SATIP_LAB_TS_PATH` override pass through unchanged. Use the synthetic profile for predictable coverage irrespective of media files.
