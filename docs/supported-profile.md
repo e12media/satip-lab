@@ -203,6 +203,7 @@ See `docs/api.md` for request/response shapes.
 - If `SATIP_LAB_MEDIA_DIR` points to a directory, readable files named `<service-id>.ts` are looped for matching services. Missing service files fall back to the selected sample profile or synthetic TS.
 - If `SATIP_LAB_TS_PATH` points to a readable file, that file is looped for every service instead.
 - Looped MPEG-TS files use one offset for PCR, PTS, and DTS. Regular video PTS determines the loop duration when it fits all timestamp tracks. Other files use an estimate from PCR or PES timestamps. Per-PID TS continuity counters and RTP sequence numbers and timestamps carry across repeats. The `cc_errors` scenario preserves its intentional counter corruption.
+- File playback preserves the encoded audio as supplied. For sample-exact audio across repeats, prepare a clip whose encoded audio length, including encoder padding, fits the video loop period.
 
 ## RTCP
 

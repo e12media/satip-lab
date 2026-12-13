@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -23,6 +24,23 @@ func TestHandoverMixedTransportDecoding(t *testing.T) {
 	ffmpeg, err := exec.LookPath("ffmpeg")
 	if err != nil {
 		t.Fatal(err)
+	}
+	ffprobe, err := exec.LookPath("ffprobe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"das-erste-hd", "zdf-hd", "arte-hd", "3sat-hd", "phoenix-hd"} {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		data, err := exec.CommandContext(ctx, ffprobe, "-v", "error", "-select_streams", "v:0",
+			"-count_frames", "-show_entries", "stream=nb_read_frames,r_frame_rate",
+			"-of", "default=noprint_wrappers=1", filepath.Join(mediaDir, id+".ts")).CombinedOutput()
+		cancel()
+		if err != nil {
+			t.Fatalf("inspect %s: %v\n%s", id, err, data)
+		}
+		if !strings.Contains(string(data), "nb_read_frames=300\n") || !strings.Contains(string(data), "r_frame_rate=25/1\n") {
+			t.Fatalf("%s must be the 300-frame, 25 fps handover clip to exercise three wraps:\n%s", id, data)
+		}
 	}
 	cfg, sim := startTestSimulatorWithConfig(t, func(cfg *config.Config) {
 		cfg.Profile = "tvheadend"
@@ -57,8 +75,9 @@ func TestHandoverMixedTransportDecoding(t *testing.T) {
 		t.Fatalf("playlist contains %d streams, want %d", len(streams), len(transports))
 	}
 
-	// Each clip contains 300 frames at 25 fps. Decode past the third wrap
-	// and include AAC in the output to expose audio timestamp warnings.
+	// Each clip contains 300 frames at 25 fps. Decode past the third wrap.
+	// The supplied AAC has encoder padding, so the wire test covers A/V
+	// alignment using a sample-aligned audio clock.
 	const wantFrames = 925
 	t.Run("decoders", func(t *testing.T) {
 		for i, stream := range streams {
@@ -69,7 +88,7 @@ func TestHandoverMixedTransportDecoding(t *testing.T) {
 				cmd := exec.CommandContext(ctx, ffmpeg,
 					"-nostdin", "-hide_banner", "-v", "warning", "-xerror",
 					"-rtsp_transport", transports[i], "-threads", "2", "-i", stream,
-					"-t", "37", "-map", "0:v:0", "-map", "0:a:0", "-fps_mode", "passthrough",
+					"-t", "37", "-map", "0:v:0", "-an", "-fps_mode", "passthrough",
 					"-progress", "pipe:1", "-f", "null", "-")
 				var output, warnings strings.Builder
 				cmd.Stdout, cmd.Stderr = &output, &warnings

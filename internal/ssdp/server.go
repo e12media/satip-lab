@@ -30,14 +30,12 @@ func (s *Server) Start() error {
 		return err
 	}
 	mcast := &net.UDPAddr{IP: net.IPv4(239, 255, 255, 250), Port: 1900}
-	if err := ipv4.NewPacketConn(conn).JoinGroup(nil, mcast); err != nil {
-		_ = conn.Close()
-		return err
-	}
-
 	stop := make(chan struct{})
 	s.conn, s.stopCh = conn, stop
 	go s.readLoop(conn)
+	if err := ipv4.NewPacketConn(conn).JoinGroup(nil, mcast); err != nil {
+		return fmt.Errorf("join SSDP multicast group (unicast remains available): %w", err)
+	}
 	go s.notifyLoop(conn, mcast, stop)
 	return nil
 }

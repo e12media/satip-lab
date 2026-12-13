@@ -76,10 +76,10 @@ func TestTimestampLoopUsesPCRAsTheCommonLoopClock(t *testing.T) {
 func TestTimestampCycleDurationUsesRegularVideoCadence(t *testing.T) {
 	const step = 3600
 	for _, tc := range []struct {
-		name  string
-		order []int64
+		name    string
+		order   []int64
 		pcrTail int64
-		want  int64
+		want    int64
 	}{
 		{"presentation order", []int64{0, step, 2 * step, 3 * step}, 0, 4 * step},
 		{"decode order", []int64{0, 3 * step, step, 2 * step}, 0, 4 * step},

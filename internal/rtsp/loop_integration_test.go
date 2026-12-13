@@ -20,6 +20,8 @@ import (
 func TestFileLoopCadenceOverRTSP(t *testing.T) {
 	const frames = 300
 	const step = 3600
+	const audioStep = 1920
+	const audioFrames = frames * step / audioStep
 	const frameStart = 127920
 	const audioStart = 126000
 	const cycle = frames * step
@@ -30,9 +32,13 @@ func TestFileLoopCadenceOverRTSP(t *testing.T) {
 	pcrStart := int64(63393)
 	fixture = append(fixture, testLoopPCRPacket(videoPID, pcrStart)...)
 	fixture = append(fixture, testLoopPCRPacket(videoPID, pcrStart+129)...)
+	audioFrame := 0
 	for frame := range frames {
 		fixture = append(fixture, testLoopPESPacket(videoPID, 0xe0, frameStart+int64(frame)*step)...)
-		fixture = append(fixture, testLoopPESPacket(audioPID, 0xc0, audioStart+int64(frame)*step)...)
+		for audioFrame < audioFrames && audioFrame*audioStep < (frame+1)*step {
+			fixture = append(fixture, testLoopPESPacket(audioPID, 0xc0, audioStart+int64(audioFrame)*audioStep)...)
+			audioFrame++
+		}
 		fixture = append(fixture, testLoopPCRPacket(videoPID, pcrStart+1000+int64(frame)*step)...)
 	}
 	lastPCR := int64(1141207)
@@ -121,7 +127,8 @@ func TestFileLoopCadenceOverRTSP(t *testing.T) {
 			continuity := make(map[uint16]byte)
 			var pcrCount int64
 			var sequence uint16
-			for counts[videoPID] < 3*frames+1 || counts[audioPID] < 3*frames+1 {
+			var lastRTPTimestamp uint32
+			for counts[videoPID] < 3*frames+1 || counts[audioPID] < 3*audioFrames+1 {
 				rtp := readPacket()
 				if len(rtp) < 12+188 || (len(rtp)-12)%188 != 0 || rtp[0] != 0x80 || rtp[1]&0x7f != 33 {
 					t.Fatalf("invalid MP2T RTP packet (%d bytes)", len(rtp))
@@ -129,6 +136,11 @@ func TestFileLoopCadenceOverRTSP(t *testing.T) {
 				if got := binary.BigEndian.Uint16(rtp[2:4]); got != sequence {
 					t.Fatalf("RTP sequence = %d, want %d", got, sequence)
 				}
+				rtpTimestamp := binary.BigEndian.Uint32(rtp[4:8])
+				if sequence > 0 && rtpTimestamp <= lastRTPTimestamp {
+					t.Fatalf("RTP timestamp did not advance: %d after %d", rtpTimestamp, lastRTPTimestamp)
+				}
+				lastRTPTimestamp = rtpTimestamp
 				sequence++
 				for payload := rtp[12:]; len(payload) > 0; payload = payload[188:] {
 					packet := payload[:188]
@@ -155,11 +167,11 @@ func TestFileLoopCadenceOverRTSP(t *testing.T) {
 						pcrCount++
 						continue
 					}
-					start := int64(frameStart)
+					start, cadence := int64(frameStart), int64(step)
 					if pid == audioPID {
-						start = audioStart
+						start, cadence = audioStart, audioStep
 					}
-					want := start + counts[pid]*step
+					want := start + counts[pid]*cadence
 					pts := testLoopReadPTS(packet[13:18])
 					if pts != want {
 						t.Fatalf("PID %d timestamp %d = %d, want %d", pid, counts[pid]+1, pts, want)

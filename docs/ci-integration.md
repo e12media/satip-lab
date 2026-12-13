@@ -316,8 +316,10 @@ SATIP_LAB_TEST_MULTICAST_INTERFACE=eth0 go test ./internal/simulator -run '^Test
 ```
 
 Extract the five SatStream handover clips and point the opt-in FFmpeg test to the
-`media` directory. It decodes video and audio on five simultaneous sessions
-across three loop boundaries and checks for leaked sessions or tuners.
+`media` directory. It decodes video on five simultaneous sessions across three
+loop boundaries and checks for leaked sessions or tuners. The supplied clips
+contain AAC encoder padding. The wire test checks A/V alignment with a
+sample-aligned audio clock.
 
 ```bash
 SATIP_LAB_HANDOVER_MEDIA_DIR=/path/to/handover/media \
