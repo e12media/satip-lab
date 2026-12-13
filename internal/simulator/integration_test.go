@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -11,6 +12,7 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -339,27 +341,10 @@ func TestAPIResetClearsRTSPSessions(t *testing.T) {
 }
 
 func TestSingleTunerRejectsDifferentMuxUntilTeardown(t *testing.T) {
-	httpPort := freeTCPPort(t)
-	rtspPort := freeTCPPort(t)
-	cfg := config.Config{
-		BindAddress:         "0.0.0.0",
-		PublicHost:          "127.0.0.1",
-		HTTPPort:            httpPort,
-		RTSPPort:            rtspPort,
-		SSDPort:             0,
-		TunerCount:          1,
-		TransportStreamPath: "assets/sample.ts",
-		Scenario:            config.ScenarioNormal,
-	}
-	sim, err := simulator.New(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := sim.Start(); err != nil {
-		t.Fatal(err)
-	}
+	cfg, sim := startTestSimulatorWithConfig(t, func(cfg *config.Config) {
+		cfg.TunerCount = 1
+	})
 	defer stopTestSimulator(sim)
-	time.Sleep(50 * time.Millisecond)
 
 	setup := rtspExchange(t, cfg.RTSPPort, fmt.Sprintf(
 		"SETUP rtsp://127.0.0.1:%d/?src=1&freq=11494&pol=h&msys=dvbs2&sr=22000&pids=0,17,5100,5101,5102 RTSP/1.0\r\n"+
@@ -444,13 +429,9 @@ func startTestSimulator(t *testing.T) (config.Config, *simulator.Simulator) {
 
 func startTestSimulatorWithConfig(t *testing.T, mutate func(*config.Config)) (config.Config, *simulator.Simulator) {
 	t.Helper()
-	httpPort := freeTCPPort(t)
-	rtspPort := freeTCPPort(t)
 	cfg := config.Config{
-		BindAddress:         "0.0.0.0",
+		BindAddress:         "127.0.0.1",
 		PublicHost:          "127.0.0.1",
-		HTTPPort:            httpPort,
-		RTSPPort:            rtspPort,
 		SSDPort:             0,
 		TunerCount:          2,
 		TransportStreamPath: "assets/sample.ts",
@@ -459,39 +440,42 @@ func startTestSimulatorWithConfig(t *testing.T, mutate func(*config.Config)) (co
 	if mutate != nil {
 		mutate(&cfg)
 	}
-	sim, err := simulator.New(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := sim.Start(); err != nil {
-		t.Fatal(err)
-	}
-	time.Sleep(50 * time.Millisecond)
-	return cfg, sim
+	return startSimulatorOnTestPorts(t, cfg)
 }
 
 func startGeneratedStreamSimulator(t *testing.T) (config.Config, *simulator.Simulator) {
 	t.Helper()
-	httpPort := freeTCPPort(t)
-	rtspPort := freeTCPPort(t)
-	cfg := config.Config{
-		BindAddress: "0.0.0.0",
-		PublicHost:  "127.0.0.1",
-		HTTPPort:    httpPort,
-		RTSPPort:    rtspPort,
-		SSDPort:     0,
-		TunerCount:  2,
-		Scenario:    config.ScenarioNormal,
+	return startTestSimulatorWithConfig(t, func(cfg *config.Config) {
+		cfg.TransportStreamPath = ""
+	})
+}
+
+func startSimulatorOnTestPorts(t *testing.T, cfg config.Config) (config.Config, *simulator.Simulator) {
+	t.Helper()
+	// Advertised URLs need the port before Start. Another socket can claim
+	// a released ephemeral port, so retry only bind collisions.
+	var bindErr error
+	for range 10 {
+		cfg.HTTPPort, cfg.RTSPPort = freeTCPPort(t), freeTCPPort(t)
+		if cfg.HTTPPort == cfg.RTSPPort {
+			continue
+		}
+		sim, err := simulator.New(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = sim.Start()
+		if err == nil {
+			return cfg, sim
+		}
+		stopTestSimulator(sim)
+		if !errors.Is(err, syscall.EADDRINUSE) {
+			t.Fatal(err)
+		}
+		bindErr = err
 	}
-	sim, err := simulator.New(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := sim.Start(); err != nil {
-		t.Fatal(err)
-	}
-	time.Sleep(50 * time.Millisecond)
-	return cfg, sim
+	t.Fatalf("could not start simulator on distinct test ports: %v", bindErr)
+	return config.Config{}, nil
 }
 
 func writeSimulatorCatalogFixture(t *testing.T, body string) string {
